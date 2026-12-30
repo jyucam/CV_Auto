@@ -15,7 +15,12 @@ Start with mock CV review and **manual Muse**. Browser mode is optional and depe
 From the repo root (run the venv creation only if `.venv` doesn't already exist):
 
 ```powershell
+# Skip creating .venv if it already exists. If `py` is not recognised, use `python` or your Python 3.12 path:
 py -3.12 -m venv .venv
+# Fallback if `py` is not recognised:
+# python -m venv .venv
+# & "$env:LOCALAPPDATA\Programs\Python\Python312\python.exe" -m venv .venv
+
 .\.venv\Scripts\python.exe -m pip install -e '.[test,browser]'
 ```
 

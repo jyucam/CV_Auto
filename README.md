@@ -11,10 +11,15 @@ Mock review and manual Muse handoff work out of the box. Optional Playwright bri
 
 ## Start on Windows
 
-From the repository root, install Python 3.12 and Node.js 22 (with npm), then set up the backend once:
+From the repository root, install Python 3.12 and Node.js 22 (with npm), then set up the backend once (skip the venv step if `.venv` already exists):
 
 ```powershell
+# Use `py -3.12` if available; if `py` is not recognised, use `python` or the full Python 3.12 path:
 py -3.12 -m venv .venv
+# Fallback if `py` is not recognised:
+# python -m venv .venv
+# & "$env:LOCALAPPDATA\Programs\Python\Python312\python.exe" -m venv .venv
+
 .\.venv\Scripts\python.exe -m pip install -e '.[test]'
 ```
 
