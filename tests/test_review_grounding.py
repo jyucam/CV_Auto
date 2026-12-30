@@ -80,7 +80,8 @@ def test_harsh_v2_prompt_is_within_proxy_cap_and_preserves_complete_bullets(cv_d
                             {'guardrails': 'Do not overstate scope.', 'positioning': 'Too long ' * 1_000})
     prompt = flatten(ChatRequest(model='copilot-consumer-web', messages=messages, response_format=schema_format(SCHEMA)), 8_000)
     assert len(prompt) <= 7_999
-    assert prompt.count('</untrusted_data>') == 1 and '&lt;/untrusted_data&gt;' in prompt
+    assert prompt.endswith(messages[1]['content']) and '<untrusted_data source="user">' not in prompt
+    assert prompt.count('</untrusted_data>') == 3 and '&lt;/untrusted_data&gt;' in prompt
     assert all(word in SYSTEM for word in ('adversarial', 'hiring-bar', 'ATS', 'blocker', 'strengths', 'needs_user_input'))
     shown = json.loads(messages[1]['content'].split('<untrusted_data source="cv">\n')[1].split('\n</untrusted_data>')[0])
     assert shown['sections'][0]['bullets'] == [bullets[0]]

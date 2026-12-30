@@ -83,10 +83,8 @@ class MockBackend:
         if match := re.search(r'Reply with exactly\s*[: ]\s*(PONG-[\w-]+)', prompt, re.I):
             return RawCompletion(match[1])
         if 'cv_review.v2' in prompt:
-            # Flattening escapes nested closing tags in the caller's data envelope.
-            close = r'(?:</untrusted_data>|&lt;/untrusted_data&gt;)'
-            cv = re.search(r'<untrusted_data source="cv">\s*(.*?)\s*' + close, prompt, re.S)
-            jd = re.search(r'<untrusted_data source="jd">\s*(.*?)\s*' + close, prompt, re.S)
+            cv = re.search(r'<untrusted_data source="cv">\s*(.*?)\s*</untrusted_data>', prompt, re.S)
+            jd = re.search(r'<untrusted_data source="jd">\s*(.*?)\s*</untrusted_data>', prompt, re.S)
             return RawCompletion(json.dumps(mock_review(json.loads(cv[1]) if cv else {}, jd[1] if jd else '')))
         if 'Return only valid JSON' in prompt:
             return RawCompletion('{"status":"ok"}')

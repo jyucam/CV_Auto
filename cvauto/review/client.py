@@ -7,6 +7,7 @@ import httpx
 
 from chatproxy_core.backend import mock_review
 from chatproxy_core.errors import CATALOG
+from chatproxy_core.flatten import compact_schema
 from chatproxy_core.security import load_token
 from cvauto.db.store import DomainError
 
@@ -17,6 +18,8 @@ DEFAULT_URLS = {'copilot-web': 'http://127.0.0.1:8802/v1', 'openai': 'https://ap
                 'azure-openai': '', 'ollama': 'http://127.0.0.1:11434/v1'}
 DEFAULT_MODELS = {'mock': 'cvauto-review-mock', 'copilot-web': 'copilot-consumer-web', 'openai': 'gpt-4.1-mini',
                   'azure-openai': '', 'ollama': 'llama3.1'}
+MAX_TOKENS = {'role_fit.v1': 900, 'prompt_edit.v1': 1400, 'cl_prompt_edit.v1': 1400, 'cl_draft.v1': 1400,
+              'cv_review.v2': 2200, 'cv_review.v1': 2200, 'cl_review.v1': 2200}
 
 
 def schema_format(schema: dict) -> dict:
@@ -90,18 +93,19 @@ class ReviewClient:
             if not key:
                 raise DomainError(f'Set {env} before requesting a review.', 503, 'provider_config')
             headers = {'api-key': key} if self.provider == 'azure-openai' else {'Authorization': f'Bearer {key}'}
-        response_format = schema_format(schema)
-        if self.provider == 'ollama':
-            response_format = {'type': 'json_object'}
         request_messages = messages or build_prompt(cv, jd)
         if self.provider == 'ollama':
+            response_format = {'type': 'json_object'}
             request_messages = [request_messages[0] | {'content': request_messages[0]['content'] + '\nSchema: '
-                                                       + json.dumps(schema)}, *request_messages[1:]]
+                                                       + compact_schema(schema)}, *request_messages[1:]]
+        else:
+            response_format = schema_format(schema)
+        payload = {'model': self.model, 'messages': request_messages, 'stream': False, 'response_format': response_format}
+        if self.provider in ('openai', 'azure-openai'):
+            payload['max_tokens'] = MAX_TOKENS.get(schema['title'], 2200)
         try:
             async with httpx.AsyncClient(timeout=180, trust_env=False) as client:
-                response = await client.post(self.base_url.rstrip('/') + '/chat/completions', headers=headers,
-                                             json={'model': self.model, 'messages': request_messages,
-                                                   'stream': False, 'response_format': response_format})
+                response = await client.post(self.base_url.rstrip('/') + '/chat/completions', headers=headers, json=payload)
             response.raise_for_status()
         except httpx.TimeoutException as error:
             raise DomainError('The review provider timed out; no automatic retry was made.', 504, 'upstream_timeout') from error

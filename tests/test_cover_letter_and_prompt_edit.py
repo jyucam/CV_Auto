@@ -140,7 +140,8 @@ def test_directed_edits_are_grounded_bounded_and_explicit(api, add_profile, monk
     async def provider(self, doc, jd, *, messages, schema):
         calls.append(schema['title'])
         prompt = flat_prompt(messages, schema)
-        assert len(prompt) <= 7_999 and prompt.count('</untrusted_data>') == 1
+        assert len(prompt) <= 7_999 and prompt.count('</untrusted_data>') == 4
+        assert prompt.endswith(messages[1]['content']) and '&lt;/untrusted_data&gt;' in prompt
         assert '<untrusted_data source="instruction">' in prompt and '<untrusted_data source="tailoring">' in prompt
         assert 'Keep ownership narrow.' in prompt and 'Shorten the lead.' in prompt
         assert not PIIGuard(['Alex Morgan']).detects(messages[1]['content']) and len(jd) < 4_000
