@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "cv_review.v2",
+  "type": "object", "additionalProperties": false,
+  "required": ["schema_version", "cv_fit_score", "score_breakdown", "match_map", "strengths", "weak_points", "info_questions", "patch_proposals"],
+  "properties": {
+    "schema_version": {"const": "cv_review.v2"},
+    "cv_fit_score": {"$ref": "#/$defs/score"},
+    "score_breakdown": {
+      "type": "object", "additionalProperties": false,
+      "required": ["must_have", "nice_to_have", "evidence", "clarity"],
+      "properties": {"must_have": {"$ref": "#/$defs/score"}, "nice_to_have": {"$ref": "#/$defs/score"}, "evidence": {"$ref": "#/$defs/score"}, "clarity": {"$ref": "#/$defs/score"}}
+    },
+    "match_map": {"type": "array", "items": {
+      "type": "object", "additionalProperties": false, "required": ["req_id", "requirement", "importance", "coverage", "bullet_ids"],
+      "properties": {"req_id": {"type": "string"}, "requirement": {"type": "string"}, "importance": {"enum": ["must", "nice"]},
+        "coverage": {"enum": ["full", "partial", "missing"]}, "bullet_ids": {"$ref": "#/$defs/strings"}}
+    }},
+    "strengths": {"type": "array", "items": {
+      "type": "object", "additionalProperties": false, "required": ["id", "bullet_id", "point", "explanation"],
+      "properties": {"id": {"type": "string"}, "bullet_id": {"$ref": "#/$defs/nullable_text"}, "point": {"type": "string"},
+        "explanation": {"type": "string"}}
+    }},
+    "weak_points": {"type": "array", "items": {
+      "type": "object", "additionalProperties": false, "required": ["id", "bullet_id", "issue", "severity", "explanation", "fix_class"],
+      "properties": {"id": {"type": "string"}, "bullet_id": {"$ref": "#/$defs/nullable_text"}, "issue": {"type": "string"},
+        "severity": {"enum": ["blocker", "high", "medium", "low"]}, "explanation": {"type": "string"},
+        "fix_class": {"$ref": "#/$defs/fix_class"}}
+    }},
+    "info_questions": {"type": "array", "items": {
+      "type": "object", "additionalProperties": false, "required": ["id", "question", "unblocks"],
+      "properties": {"id": {"type": "string"}, "question": {"type": "string"}, "unblocks": {"$ref": "#/$defs/strings"}}
+    }},
+    "patch_proposals": {"type": "array", "items": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "op", "target_bullet_id", "new_text", "fixes", "source_fact_ids", "fix_class"],
+      "properties": {"id": {"type": "string"}, "op": {"enum": ["replace", "insert_after", "delete"]},
+        "target_bullet_id": {"type": "string"}, "new_text": {"$ref": "#/$defs/nullable_text"},
+        "fixes": {"$ref": "#/$defs/strings"}, "source_fact_ids": {"$ref": "#/$defs/strings"}, "fix_class": {"$ref": "#/$defs/fix_class"}}
+    }}
+  },
+  "$defs": {
+    "score": {"type": "integer", "minimum": 0, "maximum": 100},
+    "strings": {"type": "array", "items": {"type": "string"}},
+    "nullable_text": {"type": ["string", "null"]},
+    "fix_class": {"enum": ["auto_fixable", "needs_user_input", "structural"]}
+  }
+}

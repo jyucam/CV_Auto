@@ -1,0 +1,37 @@
+# Copy to selectors.toml. Only use selectors captured in a dedicated Side Chat, never Main Chat.
+# Set the observed HTTPS origin (no path, query or fragment).
+origin = "https://muse.ai"
+
+[side_chat]
+# Opens a new Side Chat with its own stable URL path before the first Send.
+new_chat = ""
+# Scope these to the active Side Chat. Composer and Send must each be unique.
+composer = ""
+send = ""
+working = ""
+assistant_message = ""
+# Delete the active Side Chat and return to the landing page (text proxy only).
+delete = ""
+# Required for auto dispatch and its probe. Target the actual input[type=file], not the button.
+attach_pdf = ""
+# Optional relative selector inside each assistant bubble if the UI renders the fence as HTML.
+# report_block = 'pre code.language-cvauto-report'
+
+[safety]
+sentinel_card = ""
+# Optional for the standalone text proxy. Must match the accessible button named Deny inside the card.
+# Auto dispatch ignores it and waits for the human instead.
+sentinel_deny = ""
+sign_in = ""
+account_checkpoint = ""
+
+# Optional passive extraction. Otherwise waits for working to clear and new assistant text to settle.
+[transport]
+# Only inspect the observed same-origin turn endpoint's path. Do not match auth or profile endpoints.
+# url_substring = "/observed/side-chat-message"
+# text_json_path = "reply.text"
+# done_field = "reply.done"
+# done_value = true
+# snapshot_mode = true  # true = whole text per frame; false = deltas.
+# refusal_patterns = ['^I (can.t|cannot) help with that']
+# throttle_patterns = ['^Too many requests']

@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "role_fit.v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "l2_score", "apply_priority", "seniority_check", "top_strengths", "key_gaps",
+    "red_flags", "recommended_variant", "cover_letter_recommended", "summary"],
+  "properties": {
+    "schema_version": {"type": "string", "enum": ["role_fit.v1"]},
+    "l2_score": {"type": "integer", "minimum": 0, "maximum": 100},
+    "apply_priority": {"type": "string", "enum": ["strong_yes", "maybe", "skip"]},
+    "seniority_check": {"type": "string", "enum": ["match", "stretch", "mismatch", "unclear"]},
+    "top_strengths": {"type": "array", "items": {"type": "string"}},
+    "key_gaps": {"type": "array", "items": {"type": "string"}},
+    "red_flags": {"type": "array", "items": {"type": "string"}},
+    "recommended_variant": {"type": "string"},
+    "cover_letter_recommended": {"type": "boolean"},
+    "summary": {"type": "string"}
+  }
+}

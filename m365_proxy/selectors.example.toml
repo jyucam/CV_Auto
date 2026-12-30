@@ -1,0 +1,35 @@
+# Copy to selectors.toml. Leave this template unchanged; these blanks do not enable live mode.
+# Use the observed HTTPS origin only (no path, query or fragment).
+origin = "https://copilot.com"
+
+[chat]
+# Optional: leave empty only if visiting the origin really starts a clean conversation.
+new_chat = ""
+# Unique editable field and Send control (Send may be disabled while empty).
+composer = ""
+send = ""
+# Visible only while generating. Match whole assistant bubbles, not user messages or nested fragments.
+stop = ""
+assistant_message = ""
+
+[identity]
+# Match UI that is visible in each blocked state, not hidden templates.
+sign_in = ""
+account_checkpoint = ""
+work_identity = ""
+connected_data = ""
+# Required: visible indicator that positively identifies your isolated personal account.
+personal_identity = ""
+
+# Optional. Without extraction settings the bridge uses the final DOM bubble(s).
+[transport]
+# Use a narrow substring of the SAME-ORIGIN turn endpoint's URL path, never auth/profile endpoints.
+# For JSON/SSE/WS, the dotted paths can include array indices, e.g. choices.0.delta.content.
+# url_substring = "/observed/turn"
+# text_json_path = "reply.text"
+# done_field = "reply.done"
+# done_value = true
+# snapshot_mode = true  # true = each frame is the whole text; false = concatenate deltas.
+# Case-insensitive regexes applied to the final reply. Calibrate on synthetic data.
+# refusal_patterns = ['^I (can.t|cannot) help with that']
+# throttle_patterns = ['^Too many requests']

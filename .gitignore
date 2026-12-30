@@ -1,0 +1,14 @@
+.venv/
+data/
+profiles/
+state/
+/m365_proxy/selectors.toml
+/muse_proxy/selectors.toml
+*.har
+__pycache__/
+.pytest_cache/
+*.egg-info/
+build/
+node_modules/
+web/dist/
+.env

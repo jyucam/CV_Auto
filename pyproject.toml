@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cv-auto"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi", "uvicorn[standard]", "pydantic>=2.7", "httpx", "jsonschema",
+  "typst>=0.14", "pypdf", "python-multipart",
+]
+
+[project.optional-dependencies]
+test = ["pytest", "pytest-asyncio"]
+browser = ["playwright>=1.50"]
+
+[tool.setuptools.packages.find]
+include = ["chatproxy_core*", "m365_proxy*", "muse_proxy*", "cvauto*"]
+
+[tool.setuptools.package-data]
+cvauto = ["db/schema.sql", "fit/*.json", "render/templates/*.typ", "review/*.json"]
+m365_proxy = ["*.toml"]
+muse_proxy = ["*.toml"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+addopts = "--basetemp=.pytest_cache/tmp"

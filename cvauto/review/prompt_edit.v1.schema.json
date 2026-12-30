@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "prompt_edit.v1",
+  "type": "object", "additionalProperties": false,
+  "required": ["schema_version", "summary", "patch_proposals", "info_questions"],
+  "properties": {
+    "schema_version": {"const": "prompt_edit.v1"},
+    "summary": {"type": "string", "minLength": 1},
+    "patch_proposals": {"type": "array", "maxItems": 12, "items": {"$ref": "#/$defs/patch"}},
+    "info_questions": {"type": "array", "maxItems": 12, "items": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "question", "unblocks"],
+      "properties": {"id": {"type": "string"}, "question": {"type": "string"}, "unblocks": {"$ref": "#/$defs/ids"}}
+    }}
+  },
+  "$defs": {
+    "ids": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "fix_class": {"enum": ["auto_fixable", "needs_user_input", "structural"]},
+    "patch": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "op", "target_bullet_id", "new_text", "fixes", "source_fact_ids", "fix_class"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1}, "op": {"enum": ["replace", "insert_after", "delete"]},
+        "target_bullet_id": {"type": "string", "minLength": 1}, "new_text": {"type": ["string", "null"], "maxLength": 3000},
+        "fixes": {"$ref": "#/$defs/ids"}, "source_fact_ids": {"$ref": "#/$defs/ids"}, "fix_class": {"$ref": "#/$defs/fix_class"}
+      }
+    }
+  }
+}
