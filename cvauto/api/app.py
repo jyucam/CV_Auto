@@ -26,7 +26,7 @@ from cvauto.domain.fsm import POST_SUBMISSION, Event, transition_role
 from cvauto.domain.models import (PII, Answer, ApplicationDetails, Archetypes, CLBlock, CVDocument,
                                   CoverLetterDocument, Input, MasterNotes, NewRole, NewSource, ProfileFact,
                                   Region, SourcePatch, Stage, Variant)
-from cvauto.domain.profile import infer_tags, save_application_details, skill_name
+from cvauto.domain.profile import clean_fact_data, infer_tags, load_application_details, save_application_details, skill_name
 from cvauto.domain.roles import create_role, draft_role, edit_cv
 from cvauto.fit.level1 import profile_revision, score_l1
 from cvauto.fit.level2 import queue_l2, run_l2
@@ -39,6 +39,7 @@ from cvauto.muse_bridge.auto import MuseAutoDispatcher, recover_interrupted, req
 from cvauto.muse_bridge.schemas import CP1, CP2
 from cvauto.render.cover_letter import draft_cover_letter, edit_cover_letter, revert_cover_letter
 from cvauto.render.draft import resolve_archetypes
+from cvauto.review.archetype_assist import ArchetypePromptRequest, assist_archetype
 from cvauto.review.autofix import autofix_review, revert_cv
 from cvauto.review.client import PROVIDERS, ReviewClient
 from cvauto.review.prompt_edit import prompt_edit_cover_letter, prompt_edit_cv, review_cover_letter
@@ -169,10 +170,11 @@ def _answer_fields(repo: Repository, answer: Answer) -> dict:
 
 def _fact_values(repo: Repository, payload: ProfileFact) -> dict:
     values = payload.model_dump(exclude={'id'})
+    values['data_json'] = clean_fact_data(values['data_json'])
     if not payload.tags and payload.kind not in ('contact', 'eligibility'):
         skills = repo.all("SELECT text, data_json FROM profile_facts WHERE kind = 'skill' ORDER BY id")
         active = [skill_name(skill) for skill in skills if (skill['data_json'] or {}).get('comfort') != 'do_not_list']
-        values['tags'] = infer_tags(payload.kind, payload.text, payload.data_json, active)
+        values['tags'] = infer_tags(payload.kind, payload.text, values['data_json'], active)
     return values
 
 
@@ -700,14 +702,19 @@ def create_app(db_path: str | Path = 'data/cvauto.db', *, artifact_root: str | P
     @app.get('/api/profile/archetypes')
     def archetypes() -> Archetypes:
         with store.transaction() as repo:
-            return resolve_archetypes(repo.profile_section('archetypes'))
+            return resolve_archetypes(repo.profile_section('archetypes'), legacy_notes=repo.profile_section('master_notes'))
 
     @app.put('/api/profile/archetypes')
     def update_archetypes(payload: Archetypes) -> Archetypes:
         with store.transaction(write=True) as repo:
             overrides = {slug: config.model_dump(exclude_unset=True) for slug, config in payload.items()}
             repo.set_profile_section('archetypes', overrides)
-            return resolve_archetypes(overrides)
+            return resolve_archetypes(overrides, legacy_notes=repo.profile_section('master_notes'))
+
+    @app.post('/api/profile/archetypes/prompt')
+    async def prompt_archetype(payload: ArchetypePromptRequest):
+        async with app.state.review_lock:
+            return await assist_archetype(store, payload)
 
     @app.get('/api/profile/cl-blocks')
     def cl_blocks() -> list[CLBlock]:
@@ -740,13 +747,12 @@ def create_app(db_path: str | Path = 'data/cvauto.db', *, artifact_root: str | P
     @app.get('/api/profile/application-details')
     def application_details() -> ApplicationDetails:
         with store.transaction() as repo:
-            return ApplicationDetails.model_validate(repo.profile_section('application_details'))
+            return ApplicationDetails.model_validate(load_application_details(repo))
 
     @app.put('/api/profile/application-details')
     def update_application_details(payload: ApplicationDetails) -> ApplicationDetails:
         with store.transaction(write=True) as repo:
-            save_application_details(repo, payload.model_dump())
-            return payload
+            return ApplicationDetails.model_validate(save_application_details(repo, payload.model_dump()))
 
     @app.get('/api/profile/facts')
     def facts():

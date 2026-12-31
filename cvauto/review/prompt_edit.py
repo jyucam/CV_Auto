@@ -5,7 +5,7 @@ from pathlib import Path
 
 from chatproxy_core.errors import ProxyError
 from cvauto.db.store import DomainError, Row, Store
-from cvauto.domain.models import CoverLetterDocument
+from cvauto.domain.models import Archetypes, CoverLetterDocument
 
 from .client import ReviewClient
 from .prompt import SCHEMA as CV_REVIEW_SCHEMA
@@ -84,11 +84,13 @@ async def review_cover_letter(store: Store, role_id: str, *, strict: bool = Fals
 
 
 async def tailor_cover_letter(document: CoverLetterDocument, role: Row, facts: list[Row], settings: dict,
-                              notes: dict, details: dict, *, strict: bool) -> CoverLetterDocument:
+                              notes: dict, details: dict, *, strict: bool, archetypes: Archetypes,
+                              variant: str) -> CoverLetterDocument:
     doc = document.model_dump()
     try:
         _, patches = await request_result(ReviewClient.from_settings(settings), doc, role, facts, notes, details,
-                                          schema=CL_DRAFT_SCHEMA, system=CL_DRAFT_SYSTEM, strict=strict)
+                                          schema=CL_DRAFT_SCHEMA, system=CL_DRAFT_SYSTEM, strict=strict,
+                                          archetypes=archetypes, variant=variant)
     except ProxyError as error:
         raise DomainError(str(error), error.status, error.code) from error
     # A draft may use clear, supported replacements, but never guesses or conflicting alternatives.

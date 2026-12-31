@@ -133,7 +133,7 @@ function Dashboard({ lock }: { lock: () => void }) {
           confirms={confirms} remember={(id, packet) => setConfirms(previous => new Map(previous).set(id, packet))} />}
         {tab === 'submitted' && <Submitted preferred={roleId} />}
         {tab === 'archive' && <Archive />}
-        {tab === 'profile' && <Profile />}
+        {tab === 'profile' && <Profile review={health.review} />}
       </>}
     </main>
     {modal === 'job' && <AddJob close={() => setModal(undefined)} added={() => { setModal(undefined); go('choose_jobs'); }} />}

@@ -8,8 +8,34 @@ export interface Archetype {
   keywords: string[];
   section_limits: Record<string, number>;
   pinned_fact_ids: string[];
+  positioning: string;
+  target_direction: string;
+  tailoring_angles: string;
+  guardrails: string;
 }
 export type Archetypes = Record<Variant, Archetype>;
+export interface ArchetypePromptInput {
+  slug: Variant;
+  label: string;
+  instruction: string;
+  strict?: boolean;
+  current?: Archetype | null;
+}
+export interface ArchetypeAssistSuggested {
+  positioning: string | null;
+  target_direction: string | null;
+  tailoring_angles: string | null;
+  guardrails: string | null;
+  keywords: string[] | null;
+}
+export interface ArchetypeAssistResult {
+  schema_version: 'archetype_assist.v1';
+  advice: string;
+  suggested: ArchetypeAssistSuggested;
+  questions: string[];
+  provider: ReviewProvider;
+  model: string;
+}
 export type PII = 'none' | 'quasi' | 'direct';
 export type AccountPolicy = 'none' | 'existing' | 'create_allowed';
 export type AuthStrategy = 'none' | 'human_password_manager' | 'human_passwordless' | 'muse_secure_store';
@@ -510,15 +536,15 @@ export interface MasterNotes {
 export type SkillComfort = 'comfortable' | 'learning' | 'do_not_list';
 export type Demographic = 'Gender' | 'Ethnicity' | 'Disability' | 'SexualOrientation' | 'Religion' | 'Socioeconomic';
 export type ApplicationDetails = Record<
-  | 'fullLegalName' | 'preferredName' | 'chineseFamilyName' | 'chineseGivenName' | 'applicationEmail' | 'personalEmail'
+  | 'fullLegalName' | 'legalFirstName' | 'legalLastName' | 'preferredName' | 'chineseFamilyName' | 'chineseGivenName' | 'applicationEmail' | 'personalEmail'
   | 'ukPhone' | 'hkPhone' | 'linkedinUrl' | 'githubUrl' | 'portfolioUrl'
   | 'ukAddressLine1' | 'ukAddressLine2' | 'ukCity' | 'ukPostcode' | 'ukCountry'
   | 'hkAddressLine1' | 'hkAddressLine2' | 'hkDistrict' | 'hkRegion' | 'hkCountry' | 'correspondencePreference' | 'addressNotes'
-  | 'citizenships' | 'britishCitizen' | 'ukResidencyYears' | 'ukResidencyNotes' | 'rightToWorkUk' | 'rightToWorkHk'
-  | 'sponsorshipUk' | 'sponsorshipHk' | 'securityClearanceNotes'
-  | 'university' | 'college' | 'course' | 'currentYear' | 'courseStart' | 'expectedGraduation' | 'predictedClassification' | 'school' | 'schoolSummary'
+  | 'citizenships' | 'ukImmigrationStatus' | 'ukResidencyYears' | 'ukResidencyNotes' | 'rightToWorkUk' | 'sponsorshipUk'
+  | 'hkImmigrationStatus' | 'hkResidencyYears' | 'hkResidencyNotes' | 'rightToWorkHk' | 'sponsorshipHk' | 'securityClearanceNotes'
+  | 'university' | 'college' | 'degreeType' | 'course' | 'currentYear' | 'courseStart' | 'expectedGraduation' | 'predictedClassification' | 'gpa'
   | 'englishSpoken' | 'englishWritten' | 'cantoneseSpoken' | 'cantoneseWritten' | 'mandarinSpoken' | 'chineseWritten' | 'languageNotes'
-  | 'earliestStart' | 'latestEnd' | 'examConstraints' | 'relocationUk' | 'relocationHk' | 'relocationOther'
+  | 'earliestStart' | 'latestEnd' | 'noticePeriod' | 'examConstraints' | 'relocationUk' | 'relocationHk' | 'relocationOther'
   | 'salaryExpectations' | 'dealBreakers' | 'dreamCompanies' | 'avoidCompanies' | 'industriesAvoid'
   | `diversity${Demographic}${'Choice' | 'Value'}` | 'referencesNote' | 'anythingElse', string>;
 export type FactKind = 'contact' | 'education' | 'experience' | 'bullet' | 'skill' | 'award' | 'eligibility';

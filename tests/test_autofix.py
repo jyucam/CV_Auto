@@ -7,7 +7,8 @@ from pathlib import Path
 import pytest
 
 from cvauto.db.store import Store, now
-from cvauto.render.draft import build_draft
+from cvauto.domain.models import Archetype
+from cvauto.render.draft import archetype_tailoring, build_draft, resolve_archetypes
 from cvauto.render.render import render_cv
 from cvauto.review import autofix
 from cvauto.review.prompt import VERSION
@@ -46,7 +47,9 @@ def test_archetype_profile_crud_drives_drafts_and_level1(api, add_profile):
     custom = {'label': 'Data Engineering', 'keywords': ['parsing'], 'section_limits': {'Experience': 1},
               'pinned_fact_ids': ['work.parser']}
     updated = ok(api.put(ARCHETYPES, json={'data-eng': custom, 'quant': {'label': 'Trading Research'}}))
-    assert updated['data-eng'] == custom | {'section_limits': defaults['general']['section_limits'] | {'Experience': 1}}
+    assert updated['data-eng'] == Archetype.model_validate(custom | {
+        'section_limits': defaults['general']['section_limits'] | {'Experience': 1},
+    }).model_dump()
     assert updated['quant'] == defaults['quant'] | {'label': 'Trading Research'}
     assert ok(api.get(ARCHETYPES)) == updated
     role = ok(api.post('/api/roles', json={'company': 'Example', 'title': 'Parsing'}), 201)
@@ -61,6 +64,55 @@ def test_archetype_profile_crud_drives_drafts_and_level1(api, add_profile):
     assert ok(api.get(ARCHETYPES)) == updated
     assert ok(api.put(ARCHETYPES, json={})) == defaults
     assert api.post(url, json={'variant': 'data-eng'}).json()['code'] == 'unknown_archetype'
+
+
+def test_variant_bullets_drive_draft_ranking_and_fall_back_to_default():
+    facts = [{'id': key, 'kind': 'bullet', 'text': 'Original project', 'pii': 'none', 'data_json': data, 'tags': []}
+             for key, data in [('a', {'bullets': ['General parser'], 'variant_bullets': {'quant': [' ']}}),
+                               ('b', {'bullets': ['General service'], 'variant_bullets': {
+                                   'quant': ['Compared stochastic models', 'Documented assumptions.'],
+                               }})]]
+    configs = {slug: {'section_limits': {'Projects': 1}} for slug in ('general', 'quant')}
+    role = {'title': 'Stochastic models intern'}
+    general = build_draft(facts, role, 'general', archetypes=configs).sections[0].bullets[0]
+    quant = build_draft(facts, role, 'quant', archetypes=configs).sections[0].bullets[0]
+    assert (general.id, general.text) == ('a', 'General parser')
+    assert (quant.id, quant.text, quant.fact_ids) == ('b', 'Compared stochastic models. Documented assumptions.', ['b'])
+    assert build_draft(facts[:1], role, 'quant').sections[0].bullets[0].text == 'General parser'
+
+
+def test_variant_only_block_does_not_leak_into_default_drafts():
+    fact = {'id': 'project', 'kind': 'bullet', 'text': 'Compared stochastic models.', 'pii': 'none', 'tags': [],
+            'data_json': {'bullets': [], 'variant_bullets': {'quant': ['Compared stochastic models.']}}}
+    role = {'title': 'Research intern'}
+    assert build_draft([fact], role, 'general').sections == []
+    assert build_draft([fact], role, 'quant').sections[0].bullets[0].text == fact['text']
+
+
+def test_archetype_positioning_defaults_and_legacy_fallback(api):
+    legacy = {'positioning': 'Legacy pitch', 'targetDirection': 'Internships',
+              'tailoringAngles': 'Lead with projects', 'guardrails': 'No unsupported claims'}
+    ok(api.put('/api/profile/master-notes', json=legacy))
+    general = ok(api.get(ARCHETYPES))['general']
+    assert (general['positioning'], general['target_direction'], general['tailoring_angles'], general['guardrails']) == (
+        'Legacy pitch', 'Internships', 'Lead with projects', 'No unsupported claims',
+    )
+    overrides = {'general': {'label': 'General', 'positioning': '', 'guardrails': 'No inflated metrics'},
+                 'quant': {'label': 'Quant', 'positioning': 'Pricing research', 'guardrails': 'No live trading'},
+                 'swe': {'label': 'Software', 'guardrails': 'No inflated metrics'}}
+    updated = ok(api.put(ARCHETYPES, json=overrides))
+    assert updated == ok(api.get(ARCHETYPES))
+    assert updated['general']['positioning'] == '' and updated['general']['target_direction'] == 'Internships'
+    assert resolve_archetypes(overrides)['general'].target_direction == ''
+    configs = resolve_archetypes(overrides, legacy_notes=legacy)
+    assert archetype_tailoring(configs, 'quant') == legacy | {
+        'positioning': 'Pricing research', 'guardrails': 'No inflated metrics\nNo live trading',
+    }
+    for variant in ('general', 'swe', 'unknown', None):
+        assert archetype_tailoring(configs, variant) == legacy | {'positioning': '', 'guardrails': 'No inflated metrics'}
+    seeded = resolve_archetypes({'quant': overrides['quant']}, legacy_notes=legacy)
+    assert archetype_tailoring(seeded) == legacy
+    assert archetype_tailoring(seeded, 'quant')['guardrails'] == 'No unsupported claims\nNo live trading'
 
 
 def test_level1_reads_legacy_archetype_keyword_formats(api):

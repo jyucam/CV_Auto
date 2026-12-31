@@ -1,6 +1,7 @@
 import argparse
 import asyncio
 import os
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
@@ -52,7 +53,7 @@ async def _probe(backend: LiveBrowserBackend) -> int:
 
 
 def proxy_cli(backend_factory, *, service: str, model: str, port: int, live_config: QueueConfig,
-              selectors_path, profile_name: str, channel: str, probe_attachment: bool = False) -> int:
+              selectors_path, profile_name: str | Callable[[str], str], channel: str, probe_attachment: bool = False) -> int:
     parser = argparse.ArgumentParser(prog=service)
     commands = parser.add_subparsers(dest='command', required=True)
     for name, help_text in (('serve', 'Start the loopback text proxy.'), ('login', 'Open the dedicated browser for manual sign-in.'),
@@ -70,7 +71,8 @@ def proxy_cli(backend_factory, *, service: str, model: str, port: int, live_conf
         try:
             if args.command == 'login':
                 pack = SelectorPack.load(selectors, {}, origin_only=True)
-                return asyncio.run(_login(pack, profile_path(profile_name, args.profile), args.channel))
+                name = profile_name(args.channel) if callable(profile_name) else profile_name
+                return asyncio.run(_login(pack, profile_path(name, args.profile), args.channel))
             options = {'require_attachment': True} if probe_attachment else {}
             backend = backend_factory(selectors=selectors, profile=args.profile, channel=args.channel, **options)
             return asyncio.run(_probe(backend))

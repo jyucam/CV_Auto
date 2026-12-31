@@ -21,13 +21,17 @@ def selector_path(override: str | Path | None = None) -> Path:
     return Path(override or os.environ.get('CVAUTO_MUSE_SELECTORS') or 'muse_proxy/selectors.toml')
 
 
+def default_profile_name(channel: str) -> str:
+    return PROFILE if channel == CHANNEL else f'{PROFILE}-{channel}'
+
+
 class MuseSideChatBackend(LiveBrowserBackend):
     def __init__(self, *, selectors: str | Path | None = None, profile: str | Path | None = None,
                  channel: str = CHANNEL, headless: bool = False, allow_loopback_http: bool = False,
                  stable_s: float = 1.5, require_attachment: bool = False):
         super().__init__(model=MODEL, selectors=selector_path(selectors),
                          required=AUTO_REQUIRED if require_attachment else REQUIRED,
-                         profile=profile_path(PROFILE, profile), channel=channel, headless=headless,
+                         profile=profile_path(default_profile_name(channel), profile), channel=channel, headless=headless,
                          allow_loopback_http=allow_loopback_http, stable_s=stable_s)
 
     @property

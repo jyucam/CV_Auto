@@ -13,7 +13,8 @@ DATE = re.compile(r'\b(?:((?:19|20)\d{2})[-/]\d\d?[-/]\d\d?|\d\d?[-/]\d\d?[-/]((
 CONTACT_KEYS = {'name', 'first_name', 'last_name', 'email', 'phone', 'mobile', 'address', 'postcode',
                 'linkedin', 'github', 'website', 'portfolio', 'date_of_birth', 'dob', 'location'}
 APPLICATION_PII = {
-    'fullLegalName': 'name', 'preferredName': 'name', 'chineseFamilyName': 'last_name', 'chineseGivenName': 'first_name',
+    'fullLegalName': 'name', 'legalFirstName': 'first_name', 'legalLastName': 'last_name', 'preferredName': 'name',
+    'chineseFamilyName': 'last_name', 'chineseGivenName': 'first_name',
     'applicationEmail': 'email', 'personalEmail': 'email', 'ukPhone': 'phone', 'hkPhone': 'phone',
     'ukAddressLine1': 'address', 'ukAddressLine2': 'address', 'ukPostcode': 'postcode',
     'hkAddressLine1': 'address', 'hkAddressLine2': 'address',
@@ -56,8 +57,7 @@ class Redaction:
         if details.get('chineseFamilyName') and details.get('chineseGivenName'):
             result.add('name', details['chineseFamilyName'] + details['chineseGivenName'], direct=True)
         if strict:
-            for fact in facts:
-                data = fact['data_json'] or {}
+            for data in [*(fact['data_json'] or {} for fact in facts), details]:
                 for key in ('org', 'organization', 'employer', 'university', 'institution', 'issuer'):
                     index = 1 + sum(bool(ORG.fullmatch(token)) for token in result.tokens)
                     result.add(f'ORG_{index}', data.get(key), direct=True, organization=True)

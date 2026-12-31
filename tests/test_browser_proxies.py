@@ -1,6 +1,7 @@
 import asyncio
 import json
 import socket
+import sys
 from contextlib import asynccontextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
@@ -9,6 +10,7 @@ from urllib.parse import urlsplit
 import httpx
 import pytest
 
+from chatproxy_core import cli as proxy_cli
 from chatproxy_core.browser import SelectorPack
 from chatproxy_core.queue import QueueConfig
 from chatproxy_core.server import create_proxy_app
@@ -19,7 +21,9 @@ from cvauto.domain.roles import create_role, draft_role
 from cvauto.muse_bridge import manual
 from cvauto.muse_bridge.auto import MuseAutoDispatcher, PlaywrightSideChatTransport
 from cvauto.muse_bridge.schemas import CP1
-from m365_proxy.adapter import MODEL as COPILOT, CopilotWebBackend
+from m365_proxy import cli as copilot_cli
+from m365_proxy.adapter import MODEL as COPILOT, CopilotWebBackend, default_channel
+from muse_proxy import cli as muse_cli
 from muse_proxy.adapter import MODEL as MUSE, MuseSideChatBackend
 
 pytest.importorskip('playwright.async_api')
@@ -293,8 +297,84 @@ async def proxy_for(backend, model, port):
         yield proxy, send
 
 
-async def test_copilot_network_dom_and_refusal(site, tmp_path):
-    backend = CopilotWebBackend(**browser_options(site, tmp_path, COPILOT_SELECTORS))
+@pytest.mark.parametrize(('env_channel', 'cli_options', 'channel', 'profile'), [
+    (None, [], 'msedge', 'copilot-personal'),
+    ('chrome', [], 'chrome', 'copilot-personal-chrome'),
+    (None, ['--channel', 'chrome'], 'chrome', 'copilot-personal-chrome'),
+    ('chrome', ['--channel', 'msedge', '--profile', 'custom'], 'msedge', 'custom'),
+])
+def test_copilot_cli_resolves_same_profile_for_login_probe_and_serve(monkeypatch, tmp_path, env_channel,
+                                                                    cli_options, channel, profile):
+    monkeypatch.delenv('CVAUTO_M365_CHANNEL', raising=False)
+    if env_channel:
+        monkeypatch.setenv('CVAUTO_M365_CHANNEL', env_channel)
+    profile_root = tmp_path / 'profiles'
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv('CVAUTO_PROFILE_ROOT', str(profile_root))
+    selectors = tmp_path / 'copilot.toml'
+    selectors.write_text('origin = "https://copilot.example.test"\n' + COPILOT_SELECTORS, encoding='utf-8')
+    monkeypatch.setenv('CVAUTO_M365_SELECTORS', str(selectors))
+    observed = []
+
+    async def login(pack, path, selected_channel):
+        observed.append((path, selected_channel))
+        return 0
+
+    def record_backend(backend, **kwargs):
+        browser = backend.require_browser()
+        observed.append((browser.profile, browser.channel))
+
+    async def probe(backend):
+        record_backend(backend)
+        return 0
+
+    monkeypatch.setattr(proxy_cli, '_login', login)
+    monkeypatch.setattr(proxy_cli, '_probe', probe)
+    monkeypatch.setattr(proxy_cli, 'create_proxy_app', record_backend)
+    monkeypatch.setattr(proxy_cli, 'load_token', lambda _: 'test')
+    monkeypatch.setattr(proxy_cli.uvicorn, 'run', lambda *args, **kwargs: None)
+    for action in ('login', 'probe', 'serve'):
+        monkeypatch.setattr(sys, 'argv', ['copilot-proxy', action, *cli_options])
+        assert copilot_cli.main() == 0
+    expected = (tmp_path if profile == 'custom' else profile_root) / profile
+    assert observed == [(expected, channel)] * 3
+    browser = CopilotWebBackend().require_browser()
+    default_profile = 'copilot-personal-chrome' if env_channel else 'copilot-personal'
+    assert (browser.profile, browser.channel) == (profile_root / default_profile, env_channel or 'msedge')
+    muse_selectors = tmp_path / 'muse.toml'
+    muse_selectors.write_text('origin = "https://muse.example.test"\n' + MUSE_SELECTORS, encoding='utf-8')
+    assert MuseSideChatBackend(selectors=muse_selectors).require_browser().profile == profile_root / 'muse'
+
+
+@pytest.mark.parametrize(('options', 'channel', 'profile'), [([], 'chrome', 'muse'),
+                                                             (['--channel', 'msedge'], 'msedge', 'muse-msedge')])
+def test_muse_login_and_backend_use_channel_scoped_profiles(monkeypatch, tmp_path, options, channel, profile):
+    selectors = tmp_path / 'muse.toml'
+    selectors.write_text('origin = "https://muse.example.test"\n' + MUSE_SELECTORS, encoding='utf-8')
+    monkeypatch.setenv('CVAUTO_PROFILE_ROOT', str(tmp_path))
+    monkeypatch.setattr(sys, 'argv', ['muse-proxy', 'login', '--selectors', str(selectors), *options])
+
+    async def login(pack, path, selected_channel):
+        assert (path, selected_channel) == (tmp_path / profile, channel)
+        return 0
+
+    monkeypatch.setattr(proxy_cli, '_login', login)
+    assert muse_cli.main() == 0
+    browser = MuseSideChatBackend(selectors=selectors, channel=channel).require_browser()
+    assert (browser.profile, browser.channel) == (tmp_path / profile, channel)
+
+
+def test_invalid_copilot_channel_env_is_rejected(monkeypatch):
+    monkeypatch.setenv('CVAUTO_M365_CHANNEL', 'firefox')
+    with pytest.raises(ValueError, match='CVAUTO_M365_CHANNEL'):
+        default_channel()
+    with pytest.raises(ValueError, match='CVAUTO_M365_CHANNEL'):
+        CopilotWebBackend()
+
+
+@pytest.mark.parametrize('channel', ['msedge', 'chrome'])
+async def test_copilot_network_dom_and_refusal(site, tmp_path, channel):
+    backend = CopilotWebBackend(channel=channel, **browser_options(site, tmp_path, COPILOT_SELECTORS))
     async with proxy_for(backend, COPILOT, 8802) as (proxy, send):
         assert (await proxy.get('/health')).json()['identity_class'] == 'personal_msa'
         assert all(passed for passed, _ in (await backend.probe()).values())

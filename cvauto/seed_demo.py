@@ -21,19 +21,51 @@ DEMO_NOTES = MasterNotes(
     tailoringAngles='For quant roles, lead with the pricing tool and backtest. For software roles, lead with the data dashboard.',
     guardrails='Call the replay benchmark simulated. Do not present coursework as professional experience.',
 )
+DEMO_ARCHETYPES = {
+    'general': {
+        'positioning': 'Mathematics and computing student who builds small, testable data tools.',
+        'target_direction': 'Seek UK and Hong Kong internships where technical work supports a concrete decision.',
+        'tailoring_angles': 'Lead with one project, the problem it addressed, and how the result was checked.',
+        'guardrails': 'Describe the replay benchmark as simulated. Distinguish student projects from professional work.',
+    },
+    'quant': {
+        'positioning': 'Mathematics student who tests pricing and portfolio ideas on public or simulated data.',
+        'target_direction': 'Target quant research and markets risk internships that value Python and probability.',
+        'tailoring_angles': 'Lead with the pricing replay; use the portfolio comparison to show how baselines inform conclusions.',
+        'guardrails': 'Do not imply live trading, alpha generation, or production model responsibility.',
+    },
+    'swe': {
+        'positioning': 'Computing student who builds practical tools across TypeScript, Python, and SQL.',
+        'target_direction': 'Target backend and full-stack software engineering internships on data-heavy teams.',
+        'tailoring_angles': 'Lead with the dashboard and how its API and SQL queries support repeatable reporting.',
+        'guardrails': 'Do not claim production scale or team ownership for the personal dashboard.',
+    },
+    'ib': {
+        'positioning': 'Mathematics student with hands-on Excel scenario modelling for a student investment fund.',
+        'target_direction': 'Explore investment banking summer analyst programmes with exposure to sector research and valuation.',
+        'tailoring_angles': 'Lead with cash-flow scenarios and how documented assumptions made comparisons easier.',
+        'guardrails': 'Do not imply deal execution, client advisory work, or ownership of investment decisions.',
+    },
+}
 DEMO_DETAILS = ApplicationDetails(
-    fullLegalName='Alex Jordan Morgan', preferredName='Alex Morgan', chineseFamilyName='陳', chineseGivenName='曉明',
+    fullLegalName='Alex Jordan Morgan', legalFirstName='Alex', legalLastName='Jordan Morgan',
+    preferredName='Alex Morgan', chineseFamilyName='陳', chineseGivenName='曉明',
     applicationEmail='alex.morgan@example.com', personalEmail='alex.personal@example.net',
     ukPhone='+44 7700 900123', hkPhone='+852 5550 0123', portfolioUrl='https://alex-morgan.example.org',
     ukAddressLine1='12 Sample Lane', ukCity='London', ukCountry='UK', ukPostcode='ZZ1 1ZZ',
     hkAddressLine1='Flat 8, 18 Example Road', hkDistrict='Central and Western', hkRegion='Hong Kong Island',
     hkCountry='Hong Kong', correspondencePreference='UK',
-    citizenships='British', britishCitizen='Yes', ukResidencyYears='4',
+    citizenships='British', ukImmigrationStatus='British citizen', ukResidencyYears='4',
+    ukResidencyNotes='Living in the UK during term time.',
+    hkImmigrationStatus='Hong Kong Permanent Resident (HKPR)', hkResidencyYears='15',
+    hkResidencyNotes='Lived in Hong Kong before starting university in the UK.',
     rightToWorkUk='Yes', rightToWorkHk='Yes', sponsorshipUk='No', sponsorshipHk='No',
-    university='Northbridge University', course='BSc Mathematics and Computing', expectedGraduation='2028-06',
-    predictedClassification='First-class honours', englishSpoken='Native or bilingual', englishWritten='Native or bilingual',
+    university='Northbridge University', degreeType='BSc', course='Mathematics and Computing',
+    currentYear='Year 2', courseStart='2025-09', expectedGraduation='2028-06',
+    predictedClassification='First-class honours (1st)', gpa='3.8 / 4.0',
+    englishSpoken='Native or bilingual', englishWritten='Native or bilingual',
     cantoneseSpoken='Fluent', cantoneseWritten='Professional', mandarinSpoken='Conversational', chineseWritten='Professional',
-    earliestStart='2027-06-21', latestEnd='2027-09-17', relocationUk='Yes', relocationHk='Yes',
+    earliestStart='2027-06-21', latestEnd='2027-09-17', noticePeriod='2 weeks', relocationUk='Yes', relocationHk='Yes',
     examConstraints='Available after summer exams in June.',
 )
 DEMO_ENTRIES = (
@@ -41,12 +73,18 @@ DEMO_ENTRIES = (
      {'org': 'Northbridge University', 'degree': 'BSc Mathematics and Computing', 'dates': '2025–2028',
       'grade': 'Predicted First'}, ['statistics']),
     ('alex.exp.pricing', 'experience', 'Built a Python pricing tool and reduced simulated replay time by 18%; documented edge cases.',
-     {'role': 'Research contributor', 'org': 'Northbridge Analytics Society', 'dates': '2026', 'location': 'London'},
-     ['python', 'quant', 'statistics']),
+     {'role': 'Research contributor', 'org': 'Northbridge Analytics Society', 'dates': '2026', 'location': 'London',
+      'variant_bullets': {
+          'quant': ['Built a Python pricing tool and documented edge cases in its simulated replay'],
+          'swe': ['Built a Python pricing tool that cut simulated replay time by 18% and documented edge cases'],
+      }}, ['python', 'quant', 'statistics']),
     ('alex.exp.reporting', 'experience', 'Modelled cash-flow scenarios in Excel for a student investment fund.',
      {'role': 'Student analyst', 'org': 'Northbridge Investment Fund', 'dates': '2025–2026'}, ['excel', 'ib', 'markets']),
     ('alex.projects.pipeline', 'bullet', 'Developed a TypeScript dashboard with a Python API and SQL-backed activity reports.',
-     {'title': 'Activity dashboard', 'context': 'Personal project', 'dates': '2026'}, ['typescript', 'python', 'swe', 'sql']),
+     {'title': 'Activity dashboard', 'context': 'Personal project', 'dates': '2026', 'variant_bullets': {
+         'quant': ['Used SQL-backed activity reports to compare aggregate activity across reporting periods'],
+         'swe': ['Built a TypeScript dashboard backed by a Python API', 'Used SQL queries to generate activity reports'],
+     }}, ['typescript', 'python', 'swe', 'sql']),
     ('alex.projects.backtest', 'bullet', 'Compared baseline and risk-adjusted portfolio strategies on public market data.',
      {'title': 'Portfolio backtest', 'context': 'Independent study', 'dates': '2026'}, ['quant', 'markets']),
     ('alex.volunteer', 'experience', 'Ran weekly maths problem-solving sessions for first-year students.',
@@ -90,6 +128,7 @@ def seed_demo(store: Store) -> dict:
             raise DomainError('Seed the fictional demo into an empty database to keep it separate from real data.')
         save_application_details(repo, DEMO_DETAILS.model_dump())
         repo.set_profile_section('master_notes', DEMO_NOTES.model_dump())
+        repo.set_profile_section('archetypes', DEMO_ARCHETYPES)
         for key, kind, text, data, tags in DEMO_ENTRIES:
             repo.insert('profile_facts', id=key, kind=kind, text=text, data_json=data | {'bullets': [text]},
                         tags=tags, updated_at=now())

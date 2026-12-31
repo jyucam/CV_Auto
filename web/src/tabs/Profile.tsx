@@ -1,28 +1,30 @@
 import { useState, type ReactNode } from 'react';
 import { Plus } from 'lucide-react';
 import type { Api } from '../api';
-import type { Answer, AnswerInput, AnswerKind } from '../types';
+import type { Answer, AnswerInput, AnswerKind, Health } from '../types';
 import { useAction, useLoad, useWorkspace } from '../workspace';
 import { Badge, Empty, Field, LoadState, Modal, Notice, listLines } from '../components/ui';
 import { ApplicationDetails } from './profile/ApplicationDetails';
 import { CVArchetypes } from './profile/CVArchetypes';
-import { CVDetails } from './profile/CVDetails';
+import { CVBlocks } from './profile/CVBlocks';
 import { CoverLetterBlocks } from './profile/CoverLetterBlocks';
+import { Skills } from './profile/Skills';
 
 const answerKinds: AnswerKind[] = ['factual', 'motivational', 'behavioral', 'eligibility', 'eeo'];
 const loadAnswers = (api: Api, signal: AbortSignal) => api.answers(signal);
-const views = ['Master profile', 'CV Archetypes', 'Cover Letter Blocks', 'Application details', 'Answer bank'] as const;
+const views = ['CV Blocks', 'Skills', 'CV Archetypes', 'Cover Letter Blocks', 'Application details', 'Answer bank'] as const;
 
-export function Profile() {
+export function Profile({ review }: { review: Health['review'] }) {
   const { dismiss } = useWorkspace();
-  const [view, setView] = useState<(typeof views)[number]>('Master profile');
+  const [view, setView] = useState<(typeof views)[number]>('CV Blocks');
   return <section className="stack">
     <nav className="card actions" aria-label="Profile views">
       {views.map(label => <button key={label} className={view === label ? 'btn-primary' : 'btn'} aria-pressed={view === label}
         onClick={() => { dismiss(); setView(label); }}>{label}</button>)}
     </nav>
-    <div hidden={view !== 'Master profile'}><CVDetails /></div>
-    {view === 'CV Archetypes' && <CVArchetypes />}
+    {view === 'CV Blocks' && <CVBlocks />}
+    {view === 'Skills' && <Skills />}
+    {view === 'CV Archetypes' && <CVArchetypes review={review} />}
     {view === 'Cover Letter Blocks' && <CoverLetterBlocks />}
     <div hidden={view !== 'Application details'}><ApplicationDetails /></div>
     {view === 'Answer bank' && <AnswerBank />}

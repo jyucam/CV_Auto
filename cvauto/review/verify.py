@@ -37,7 +37,9 @@ def claims(text: str) -> tuple[set[str], set[str]]:
 def _flatten_fact(data, *, include_keys: bool):
     if isinstance(data, dict):
         for key, value in data.items():
-            if key not in ('review_answer', 'question_id', 'review_id'):
+            if key == 'variant_bullets':
+                yield from _flatten_fact(value, include_keys=False)
+            elif key not in ('review_answer', 'question_id', 'review_id'):
                 if include_keys:
                     yield key.replace('_', ' ')
                 yield from _flatten_fact(value, include_keys=include_keys)

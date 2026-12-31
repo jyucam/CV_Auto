@@ -11,6 +11,7 @@ from pydantic import ValidationError
 from cvauto.db.store import DomainError, Repository, Row, Store, canonical_json, json_sha, now
 from cvauto.domain.fsm import Event, cv_upload_verified, documents_upload_verified, guard_submission, transition_role
 from cvauto.domain.models import (ApplicationDetails, AuthStrategy, Stage, credential_assignment, credential_label)
+from cvauto.domain.profile import load_application_details
 from cvauto.render.draft import keywords, profile_fields
 
 from .schemas import (CP1, CP2, ConfirmSubmit, DocumentRef, DocumentType, FormReviewReport, Packet, ResumeAuth,
@@ -46,17 +47,19 @@ JOB_TERMS = {'and', 'the', 'with', 'your', 'for', 'why', 'what', 'have', 'this',
 SAFE_DEFAULT_OUTBOUND_FIELDS = {
     'name', 'first_name', 'last_name', 'email', 'phone', 'mobile', 'address', 'postcode', 'city',
     'location', 'country', 'linkedin', 'github', 'website', 'university', 'degree', 'grad_year',
-    'graduation_date', 'visa_sponsorship', 'availability', 'fullLegalName', 'preferredName',
-    'applicationEmail', 'linkedinUrl', 'githubUrl', 'portfolioUrl', 'college', 'course', 'currentYear',
-    'courseStart', 'expectedGraduation', 'predictedClassification', 'school', 'schoolSummary',
+    'graduation_date', 'visa_sponsorship', 'availability', 'fullLegalName', 'legalFirstName', 'legalLastName', 'preferredName',
+    'applicationEmail', 'linkedinUrl', 'githubUrl', 'portfolioUrl', 'college', 'degreeType', 'course', 'currentYear',
+    'courseStart', 'expectedGraduation', 'predictedClassification', 'gpa',
     'englishSpoken', 'englishWritten', 'cantoneseSpoken', 'cantoneseWritten', 'mandarinSpoken', 'chineseWritten',
-    'earliestStart', 'latestEnd',
+    'earliestStart', 'latestEnd', 'noticePeriod',
 }
 REGIONAL_OUTBOUND_FIELDS = {
     'UK': {'ukPhone', 'ukAddressLine1', 'ukAddressLine2', 'ukCity', 'ukPostcode', 'ukCountry',
-           'right_to_work_uk', 'rightToWorkUk', 'sponsorshipUk', 'relocationUk'},
+           'right_to_work_uk', 'rightToWorkUk', 'sponsorshipUk', 'ukImmigrationStatus', 'ukResidencyYears',
+           'ukResidencyNotes', 'relocationUk'},
     'HK': {'hkPhone', 'hkAddressLine1', 'hkAddressLine2', 'hkDistrict', 'hkRegion', 'hkCountry',
-           'chineseFamilyName', 'chineseGivenName', 'right_to_work_hk', 'rightToWorkHk', 'sponsorshipHk', 'relocationHk'},
+           'chineseFamilyName', 'chineseGivenName', 'right_to_work_hk', 'rightToWorkHk', 'sponsorshipHk',
+           'hkImmigrationStatus', 'hkResidencyYears', 'hkResidencyNotes', 'relocationHk'},
     'OTHER': {'relocationOther'},
 }
 
@@ -108,10 +111,12 @@ def _outbound_fields(repo: Repository, role: Row) -> tuple[dict, list[str]]:
     defaults = SAFE_DEFAULT_OUTBOUND_FIELDS | REGIONAL_OUTBOUND_FIELDS[role['region']]
     known = SAFE_DEFAULT_OUTBOUND_FIELDS.union(*REGIONAL_OUTBOUND_FIELDS.values()) | ApplicationDetails.model_fields.keys()
     fields = profile_fields(repo.facts(), eligibility=True) | {
-        key: value for key, value in repo.profile_section('application_details').items() if value
+        key: value for key, value in load_application_details(repo).items() if value
     }
-    if isinstance(fields.get('name'), str) and not (fields.get('first_name') or fields.get('last_name')):
-        first, _, last = fields['name'].partition(' ')
+    if not (fields.get('first_name') or fields.get('last_name')):
+        first, last = fields.get('legalFirstName', ''), fields.get('legalLastName', '')
+        if not (first or last) and isinstance(fields.get('name'), str):
+            first, _, last = fields['name'].partition(' ')
         fields.update(first_name=first, last_name=last)
     candidates = {key: value for key, value in sorted(fields.items())
                   if key in known and not key.casefold().startswith('diversity') and value != ''

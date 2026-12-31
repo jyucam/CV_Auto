@@ -5,20 +5,12 @@ from datetime import UTC, datetime
 
 from cvauto.db.store import Repository, Row, json_sha, now
 from cvauto.domain.deadline import expired
-from cvauto.domain.profile import fact_fields, ordered_facts, skill_name
-from cvauto.render.draft import resolve_archetypes
+from cvauto.domain.models import Archetypes
+from cvauto.domain.profile import (SKILL_ALIASES, fact_fields, load_application_details, ordered_facts, skill_name,
+                                   variant_bullet_lines)
+from cvauto.render.draft import archetype_tailoring, resolve_archetypes
 
 VERSION = 'l1.v1'
-SKILL_ALIASES = {
-    'typescript': ('ts',), 'javascript': ('js',), 'c++': ('cpp',), 'c#': ('csharp',),
-    'kubernetes': ('k8s',), 'postgresql': ('postgres',), 'python': ('py',), 'go': ('golang',),
-    'pytorch': ('torch',), 'react': ('react.js', 'reactjs'), 'node.js': ('nodejs',),
-    'aws': ('amazon web services',), 'excel': ('ms excel', 'microsoft excel'),
-    'valuation': ('valuations',), 'statistics': ('statistical modelling', 'statistical modeling'),
-    'machine learning': ('ml',), 'natural language processing': ('nlp',),
-    **dict.fromkeys('sql docker rust java tensorflow azure gcp git linux terraform spark pandas numpy'
-                    ' matlab vba bloomberg kdb dcf lbo accounting'.split(), ()),
-}
 ALIASES = {alias: skill for skill, aliases in SKILL_ALIASES.items() for alias in (skill, *aliases)}
 TOKEN = re.compile(r'(?<![\w+#])(?:' + '|'.join(map(re.escape, sorted(ALIASES, key=len, reverse=True)))
                    + r'|m&a|[^\W_]+(?:\+\+|#)?)(?![\w+#])', re.I)
@@ -68,7 +60,7 @@ def evidence_text(fact: Row) -> str:
     data = fact['data_json'] or {}
     bullets = data.get('bullets')
     fields = [fact['text'], *(data.get(key) for key in ('role', 'title', 'degree', 'description')),
-              *(bullets if isinstance(bullets, list) else [bullets])]
+              *(bullets if isinstance(bullets, list) else [bullets]), *variant_bullet_lines(data)]
     return '\n'.join(dict.fromkeys(value for value in fields if isinstance(value, str) and value.strip()))
 
 
@@ -111,7 +103,7 @@ def _preferences(text: str) -> list[str]:
     return [value.strip() for value in re.split(r'[,;\n]+', text) if value.strip()]
 
 
-def eligibility(role: Row, title: str, jd: str, required: str, facts: list[Row], notes: dict, details: dict) -> dict:
+def eligibility(role: Row, title: str, jd: str, required: str, facts: list[Row], tailoring: dict, details: dict) -> dict:
     job = role['eligibility_json'] if isinstance(role['eligibility_json'], dict) else {}
     fields = {}
     for kind in ('education', 'eligibility'):
@@ -125,8 +117,9 @@ def eligibility(role: Row, title: str, jd: str, required: str, facts: list[Row],
     needs_right = no_sponsor or job.get('requires_right_to_work') is True or bool(RIGHT_REQUIRED.search(jd))
     graduation = str(details.get('expectedGraduation') or fields.get('graduation_date') or fields.get('grad_year') or '')
     grad_year = re.search(r'\b20\d{2}\b', graduation)
-    early = (details.get('currentYear') or (grad_year and int(grad_year[0]) >= datetime.now(UTC).year - 1)
-             or EARLY_CAREER.search(' '.join(notes.get(key, '') for key in ('targetDirection', 'positioning'))))
+    current_year = details.get('currentYear', '').strip().casefold()
+    early = ((current_year and current_year != 'graduated') or (grad_year and int(grad_year[0]) >= datetime.now(UTC).year - 1)
+             or EARLY_CAREER.search(' '.join(tailoring[key] for key in ('targetDirection', 'positioning'))))
     senior = SENIOR.search(title) or YEARS.search(title + '\n' + required)
     industry_terms = ' ' + _normal_name(' '.join((title, jd, str(job.get('industry', '')), str(job.get('industries', ''))))) + ' '
     return {
@@ -139,19 +132,28 @@ def eligibility(role: Row, title: str, jd: str, required: str, facts: list[Row],
     }
 
 
-def _archetypes(repo: Repository, weights: Counter) -> dict[str, int]:
+def role_weights(title: str, jd: str) -> Counter:
+    return Counter(dict.fromkeys(_words(title), 3)) + Counter(dict.fromkeys(_words(jd), 1))
+
+
+def archetype_scores(archetypes: Archetypes, weights: Counter) -> dict[str, int]:
     return {slug: sum(weights[word] for word in _words(' '.join(config.keywords)))
-            for slug, config in resolve_archetypes(repo.profile_section('archetypes')).items()}
+            for slug, config in archetypes.items()}
 
 
 def score_l1(repo: Repository, role_id: str, *, enqueue_l2: bool = True) -> Row:
     role = repo.get('roles', role_id)
     facts = repo.facts()
     notes = repo.profile_section('master_notes')
-    details = repo.profile_section('application_details')
+    details = load_application_details(repo)
+    archetypes = resolve_archetypes(repo.profile_section('archetypes'), legacy_notes=notes)
     title, jd = role['title'], role['jd_text'] or role['job_summary'] or ''
+    weights = role_weights(title, jd)
+    scores = archetype_scores(archetypes, weights)
+    variant = max(scores, key=scores.__getitem__)
+    tailoring = archetype_tailoring(archetypes, variant)
     required = _required_text(jd)
-    gates = eligibility(role, title, jd, required, facts, notes, details)
+    gates = eligibility(role, title, jd, required, facts, tailoring, details)
     blockers = [key for key, status in gates.items() if status == 'fail']
     comfort = {}
     priority = {'do_not_list': -1, 'learning': 0.5, 'comfortable': 1}
@@ -166,10 +168,9 @@ def score_l1(repo: Repository, role_id: str, *, enqueue_l2: bool = True) -> Row:
     documents = [_words(evidence_text(fact) + '\n' + ' '.join(fact['tags'] or [])) for fact in evidence
                  if fact['kind'] != 'skill' or comfort.get(_skill_name(fact)) != -1]
     for key in ('targetDirection', 'positioning'):
-        if notes.get(key):
-            documents.append(_words(notes[key]))
+        if tailoring[key]:
+            documents.append(_words(tailoring[key]))
     frequencies = Counter(word for terms in documents for word in terms)
-    weights = Counter(dict.fromkeys(_words(title), 3)) + Counter(dict.fromkeys(_words(jd), 1))
     weighted = {word: weights[word] * (1 + math.log((1 + len(documents)) / (1 + frequencies[word])))
                 for word in sorted(weights)}
     lexical = (sum(weight * max(0, comfort.get(word, int(word in frequencies))) for word, weight in weighted.items())
@@ -179,15 +180,13 @@ def score_l1(repo: Repository, role_id: str, *, enqueue_l2: bool = True) -> Row:
     skill_match = sum(credits.values()) / len(credits) if credits else None
     score = round(100 * lexical if skill_match is None else 70 * skill_match + 30 * lexical) - 15 * len(prohibited)
     score = max(0, min(49 if blockers else 100, score))
-    archetypes = _archetypes(repo, weights)
-    variant = max(archetypes, key=archetypes.__getitem__)
     row = repo.insert('role_fit_scores', role_id=role_id, level='l1', score=score, status='done',
                       breakdown_json={'eligibility': gates, 'hard_blockers': blockers, 'lexical_score': round(100 * lexical),
                                       'skill_score': round(100 * skill_match) if skill_match is not None else None,
                                       'matched_skills': [skill for skill, credit in credits.items() if credit == 1],
                                       'learning_skills': [skill for skill, credit in credits.items() if credit == 0.5],
                                       'missing_skills': [skill for skill, credit in credits.items() if not credit],
-                                      'required_do_not_list': prohibited, 'archetype_scores': archetypes},
+                                      'required_do_not_list': prohibited, 'archetype_scores': scores},
                       recommended_variant=variant, jd_sha=role['jd_sha'], profile_rev=profile_revision(repo),
                       scorer_version=VERSION, created_at=now())
     if enqueue_l2:

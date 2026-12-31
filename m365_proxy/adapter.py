@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 
 from chatproxy_core.backend import RawCompletion
-from chatproxy_core.browser import LiveBrowserBackend, has_visible, insert_prompt, profile_path
+from chatproxy_core.browser import CHANNELS, LiveBrowserBackend, has_visible, insert_prompt, profile_path
 from chatproxy_core.errors import ProxyError
 
 MODEL = 'copilot-consumer-web'
@@ -19,12 +19,24 @@ def selector_path(override: str | Path | None = None) -> Path:
     return Path(override or os.environ.get('CVAUTO_M365_SELECTORS') or 'm365_proxy/selectors.toml')
 
 
+def default_channel() -> str:
+    channel = os.environ.get('CVAUTO_M365_CHANNEL', CHANNEL)
+    if channel not in CHANNELS:
+        raise ValueError(f'CVAUTO_M365_CHANNEL must be one of: {", ".join(CHANNELS)}.')
+    return channel
+
+
+def default_profile_name(channel: str) -> str:
+    return PROFILE if channel == CHANNEL else f'{PROFILE}-{channel}'
+
+
 class CopilotWebBackend(LiveBrowserBackend):
     def __init__(self, *, selectors: str | Path | None = None, profile: str | Path | None = None,
-                 channel: str = CHANNEL, headless: bool = False, allow_loopback_http: bool = False,
+                 channel: str | None = None, headless: bool = False, allow_loopback_http: bool = False,
                  stable_s: float = 1.5):
+        channel = channel or default_channel()
         super().__init__(model=MODEL, selectors=selector_path(selectors), required=REQUIRED,
-                         profile=profile_path(PROFILE, profile), channel=channel, headless=headless,
+                         profile=profile_path(default_profile_name(channel), profile), channel=channel, headless=headless,
                          allow_loopback_http=allow_loopback_http, stable_s=stable_s)
         self.identity_class = 'unverified'
 

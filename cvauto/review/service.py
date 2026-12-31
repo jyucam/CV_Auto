@@ -7,8 +7,10 @@ from chatproxy_core.errors import ProxyError
 from chatproxy_core.jsonmode import extract_json
 from chatproxy_core.pii_guard import PIIGuard
 from cvauto.db.store import DomainError, Repository, Row, Store, now
-from cvauto.domain.models import PII, Stage
+from cvauto.domain.models import PII, Archetypes, Stage
+from cvauto.domain.profile import load_application_details
 from cvauto.render.cover_letter import DRAFT_STAGES, editable_role, render_cover_letter, save_cover_letter
+from cvauto.render.draft import resolve_archetypes
 from cvauto.render.render import render_cv, save_version
 
 from .client import ReviewClient
@@ -107,8 +109,8 @@ def queue_review(repo: Repository, cv_version_id: int, *, strict: bool = False) 
 
 
 async def request_result(client: ReviewClient, doc: dict, role: Row, facts: list[Row], notes: dict, details: dict, *,
-                         schema: dict, system: str, strict: bool, instruction: str | None = None,
-                         answers: tuple[Row, ...] = ()) -> tuple[dict, list[dict]]:
+                         schema: dict, system: str, strict: bool, archetypes: Archetypes, variant: str | None,
+                         instruction: str | None = None, answers: tuple[Row, ...] = ()) -> tuple[dict, list[dict]]:
     redaction = Redaction.from_cv(doc, facts, strict=strict, application_details=details)
     if instruction is not None:
         # Ask the user to remove contact data instead of silently rewriting their instruction.
@@ -116,7 +118,7 @@ async def request_result(client: ReviewClient, doc: dict, role: Row, facts: list
         PIIGuard(redaction.direct - organizations).check(instruction)
         instruction = redaction.redact_text(instruction)
     advisory = redaction.redact_cover_letter(doc) if 'paragraphs' in doc else redaction.redact_cv(doc)
-    tailoring = tailoring_context(redaction, notes, facts)
+    tailoring = tailoring_context(redaction, notes, facts, archetypes=archetypes, variant=variant)
     jd = redaction.redact_text(role['jd_text'] or role['job_summary'] or role['title'])
     evidence = [{'id': redaction.redact_id(fact['id']), 'text': redaction.redact_text(fact['text'])} for fact in answers]
     messages, shown, shown_jd = document_prompt(advisory, jd, tailoring, schema=schema, system=system,
@@ -145,7 +147,8 @@ async def review_role(store: Store, role_id: str, *, strict: bool = False, queue
             raise DomainError('Draft an unapproved cover letter first.' if letter else 'Draft a CV before requesting a review.')
         facts = repo.facts()
         notes = repo.profile_section('master_notes')
-        details = repo.profile_section('application_details')
+        details = load_application_details(repo)
+        archetypes = resolve_archetypes(repo.profile_section('archetypes'), legacy_notes=notes)
         answers = review_answers(repo, role_id, facts)
         client = ReviewClient.from_settings(repo.settings())
         if review:
@@ -164,7 +167,8 @@ async def review_role(store: Store, role_id: str, *, strict: bool = False, queue
                               strict=strict, created_at=now(), **fields))
     try:
         result, patches = await request_result(client, version['doc_json'], role, facts, notes, details, schema=schema,
-                                               system=system, strict=bool(review['strict']), instruction=instruction, answers=answers)
+                                               system=system, strict=bool(review['strict']), archetypes=archetypes,
+                                               variant=version['variant'], instruction=instruction, answers=answers)
         with store.transaction(write=True) as repo:
             current = latest(repo, role_id)
             if (not current or current['id'] != version['id'] or (letter and current['approved_at'])
@@ -288,7 +292,7 @@ def answer_question(repo: Repository, role_id: str, question_id: str, answer: st
     if not question:
         raise DomainError('Info question not found in the current review.', 404, 'not_found')
     facts = repo.facts()
-    redaction = Redaction.from_cv(cv['doc_json'], facts, application_details=repo.profile_section('application_details'))
+    redaction = Redaction.from_cv(cv['doc_json'], facts, application_details=load_application_details(repo))
     contains_pii = PIIGuard(redaction.direct).detects(answer)
     if pii == 'none' and contains_pii:
         raise DomainError('Classify or remove contact information before saving this answer.', 422, 'answer_contains_pii')

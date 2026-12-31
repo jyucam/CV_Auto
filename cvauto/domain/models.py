@@ -24,7 +24,8 @@ class Stage(StrEnum):
 
 Region = Literal['UK', 'HK', 'OTHER']
 SourceKind = Literal['greenhouse', 'lever', 'ashby', 'smartrecruiters', 'workable', 'hn_hiring', 'rss', 'json_feed']
-Variant = Annotated[str, Field(pattern=r'^[a-z0-9][a-z0-9_-]{0,39}$')]
+VARIANT_PATTERN = r'^[a-z0-9][a-z0-9_-]{0,39}$'
+Variant = Annotated[str, Field(pattern=VARIANT_PATTERN)]
 PII = Literal['none', 'quasi', 'direct']
 AccountPolicy = Literal['none', 'existing', 'create_allowed']
 AuthStrategy = Literal['none', 'human_password_manager', 'human_passwordless', 'muse_secure_store']
@@ -126,6 +127,10 @@ class Archetype(Input):
     keywords: list[NonEmptyText] = Field(default_factory=list)
     section_limits: dict[NonEmptyText, Annotated[int, Field(ge=0, strict=True)]] = Field(default_factory=dict)
     pinned_fact_ids: list[NonEmptyText] = Field(default_factory=list)
+    positioning: str = ''
+    target_direction: str = ''
+    tailoring_angles: str = ''
+    guardrails: str = ''
 
 
 Archetypes = dict[Variant, Archetype]
@@ -150,6 +155,8 @@ class MasterNotes(Input):
 
 class ApplicationDetails(Input):
     fullLegalName: str = ''
+    legalFirstName: str = ''
+    legalLastName: str = ''
     preferredName: str = ''
     chineseFamilyName: str = ''
     chineseGivenName: str = ''
@@ -175,24 +182,27 @@ class ApplicationDetails(Input):
     addressNotes: str = ''
 
     citizenships: str = ''
-    britishCitizen: str = ''
+    rightToWorkUk: str = ''
+    sponsorshipUk: str = ''
+    ukImmigrationStatus: str = ''
     ukResidencyYears: str = ''
     ukResidencyNotes: str = ''
-    rightToWorkUk: str = ''
     rightToWorkHk: str = ''
-    sponsorshipUk: str = ''
     sponsorshipHk: str = ''
+    hkImmigrationStatus: str = ''
+    hkResidencyYears: str = ''
+    hkResidencyNotes: str = ''
     securityClearanceNotes: str = ''
 
     university: str = ''
     college: str = ''
+    degreeType: str = ''
     course: str = ''
     currentYear: str = ''
     courseStart: str = ''
     expectedGraduation: str = ''
     predictedClassification: str = ''
-    school: str = ''
-    schoolSummary: str = ''
+    gpa: str = ''
 
     englishSpoken: str = ''
     englishWritten: str = ''
@@ -204,6 +214,7 @@ class ApplicationDetails(Input):
 
     earliestStart: str = ''
     latestEnd: str = ''
+    noticePeriod: str = ''
     examConstraints: str = ''
     relocationUk: str = ''
     relocationHk: str = ''

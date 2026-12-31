@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "archetype_assist.v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "advice", "suggested", "questions"],
+  "properties": {
+    "schema_version": {"const": "archetype_assist.v1"},
+    "advice": {"type": "string", "minLength": 1, "maxLength": 2500},
+    "suggested": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["positioning", "target_direction", "tailoring_angles", "guardrails", "keywords"],
+      "properties": {
+        "positioning": {"type": ["string", "null"], "maxLength": 1200},
+        "target_direction": {"type": ["string", "null"], "maxLength": 1200},
+        "tailoring_angles": {"type": ["string", "null"], "maxLength": 1200},
+        "guardrails": {"type": ["string", "null"], "maxLength": 1200},
+        "keywords": {
+          "type": ["array", "null"],
+          "maxItems": 30,
+          "items": {"type": "string", "minLength": 1, "maxLength": 60}
+        }
+      }
+    },
+    "questions": {"type": "array", "maxItems": 6, "items": {"type": "string", "minLength": 1, "maxLength": 300}}
+  }
+}

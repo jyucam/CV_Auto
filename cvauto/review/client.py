@@ -1,5 +1,7 @@
 import json
 import os
+import re
+import unicodedata
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
@@ -10,15 +12,17 @@ from chatproxy_core.errors import CATALOG
 from chatproxy_core.flatten import compact_schema
 from chatproxy_core.security import load_token
 from cvauto.db.store import DomainError
+from cvauto.domain.profile import SKILL_ALIASES
 
-from .prompt import SCHEMA, build_prompt
+from .prompt import SCHEMA, build_prompt, trim_text
 
 PROVIDERS = ('mock', 'copilot-web', 'openai', 'azure-openai', 'ollama')
 DEFAULT_URLS = {'copilot-web': 'http://127.0.0.1:8802/v1', 'openai': 'https://api.openai.com/v1',
                 'azure-openai': '', 'ollama': 'http://127.0.0.1:11434/v1'}
 DEFAULT_MODELS = {'mock': 'cvauto-review-mock', 'copilot-web': 'copilot-consumer-web', 'openai': 'gpt-4.1-mini',
                   'azure-openai': '', 'ollama': 'llama3.1'}
-MAX_TOKENS = {'role_fit.v1': 900, 'prompt_edit.v1': 1400, 'cl_prompt_edit.v1': 1400, 'cl_draft.v1': 1400,
+MAX_TOKENS = {'role_fit.v1': 900, 'archetype_assist.v1': 1200, 'prompt_edit.v1': 1400,
+              'cl_prompt_edit.v1': 1400, 'cl_draft.v1': 1400,
               'cv_review.v2': 2200, 'cv_review.v1': 2200, 'cl_review.v1': 2200}
 
 
@@ -43,6 +47,34 @@ def mock_edit(document: dict, jd: str, version: str) -> dict:
         result.update(cl_fit_score=review['cv_fit_score'], strengths=strengths, weak_points=weaknesses,
                       info_questions=review['info_questions'])
     return result
+
+
+def allowed_keywords(words: list[str], prohibited: list[str]) -> list[str]:
+    def normalize(word: str) -> str:
+        return ' '.join(unicodedata.normalize('NFKC', word).casefold().split())
+
+    terms = {normalize(skill) for skill in prohibited} - {''}
+    if not terms:
+        return words
+    for canonical, aliases in SKILL_ALIASES.items():
+        group = {canonical, *aliases}
+        if terms & group:
+            terms.update(group)
+    pattern = re.compile(r'(?<![\w+#&])(?:' + '|'.join(map(re.escape, sorted(terms))) + r')(?![\w+#&])')
+    return [word for word in words if not pattern.search(normalize(word))]
+
+
+def mock_archetype_assist(advisory: dict) -> dict:
+    label = trim_text(advisory['archetype']['label'], len, 150)
+    skills = advisory['profile']['skills']
+    keywords = allowed_keywords(skills['comfortable'], skills['do_not_list'])
+    target = label if allowed_keywords([label], skills['do_not_list']) else 'relevant'
+    return {'schema_version': 'archetype_assist.v1',
+            'advice': 'Lead with a concrete example and describe what you contributed.',
+            'suggested': {'positioning': None, 'target_direction': f'Focus on {target} roles.',
+                          'tailoring_angles': 'Lead with the most relevant project or experience.',
+                          'guardrails': None, 'keywords': [word for word in keywords if 1 <= len(word) <= 60][:30]},
+            'questions': ['Which project best demonstrates your contribution?']}
 
 
 @dataclass(frozen=True)
@@ -75,6 +107,8 @@ class ReviewClient:
     async def complete(self, cv: dict, jd: str, *, messages: list[dict[str, str]] | None = None,
                        schema: dict = SCHEMA) -> str:
         if self.provider == 'mock':
+            if schema['title'] == 'archetype_assist.v1':
+                return json.dumps(mock_archetype_assist(cv))
             if schema['title'] == 'role_fit.v1':
                 return json.dumps({'schema_version': 'role_fit.v1', 'l2_score': 80, 'apply_priority': 'maybe',
                                    'seniority_check': 'unclear', 'top_strengths': [], 'key_gaps': [], 'red_flags': [],

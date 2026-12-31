@@ -63,7 +63,7 @@ def wait_for(read):
     ({'jd_text': 'Must already have the right to work. No visa sponsorship.'},
      {'rightToWorkUk': 'No', 'sponsorshipUk': 'Yes'}, ['right_to_work', 'no_sponsorship']),
     ({'title': 'Staff Engineer', 'jd_text': 'At least 7 years experience.'},
-     {'currentYear': 'Second year'}, ['seniority_mismatch']),
+     {'currentYear': 'Year 2'}, ['seniority_mismatch']),
 ])
 def test_l1_hard_blockers(store, role_fields, details, blockers):
     with store.transaction(write=True) as repo:
@@ -77,6 +77,14 @@ def test_l1_hard_blockers(store, role_fields, details, blockers):
         assert fit_rows(repo, 'l2') == []
 
 
+def test_l1_graduated_status_alone_does_not_block_senior_roles(store):
+    with store.transaction(write=True) as repo:
+        repo.set_profile_section('application_details', {'currentYear': '  gRaDuAtEd  '})
+        add_role(repo, title='Staff Engineer')
+        l1, = fit_rows(repo, 'l1')
+    assert l1['breakdown_json']['eligibility']['seniority_mismatch'] == 'warn'
+
+
 def test_l1_aliases_and_variant(store):
     with store.transaction(write=True) as repo:
         for skill in ('TS', 'Kubernetes', 'C++', 'torch'):
@@ -86,6 +94,19 @@ def test_l1_aliases_and_variant(store):
         assert result['score'] == 100 and result['recommended_variant'] == 'swe'
         assert result['breakdown_json']['matched_skills'] == ['c++', 'kubernetes', 'pytorch', 'typescript']
         assert score_l1(repo, 'role')['breakdown_json'] == result['breakdown_json']
+
+
+def test_l1_uses_archetype_strategy_and_evidence_from_all_bullet_variants(store):
+    with store.transaction(write=True) as repo:
+        repo.set_profile_section('master_notes', {'targetDirection': 'Experienced hire'})
+        repo.set_profile_section('archetypes', {'swe': {'target_direction': 'Software engineering internships'}})
+        repo.insert('profile_facts', id='project', kind='bullet', text='Found patterns in reports.',
+                    data_json={'variant_bullets': {'quant': ['Analysed data with SQL.']}}, updated_at=now())
+        add_role(repo, title='Senior TypeScript Developer', jd_text='SQL')
+        result, = fit_rows(repo, 'l1')
+    assert result['recommended_variant'] == 'swe'
+    assert result['breakdown_json']['hard_blockers'] == ['seniority_mismatch']
+    assert result['breakdown_json']['matched_skills'] == ['sql']
 
 
 def test_l1_learning_credit_and_required_do_not_list_penalty(store):
@@ -242,13 +263,37 @@ async def test_l2_prompt_is_redacted_fenced_and_bounded(store, monkeypatch):
     assert result['score'] == result['breakdown_json']['l2_score'] == 80
 
 
+async def test_l2_uses_selected_strategy_and_normalized_form_details(store, monkeypatch):
+    original = ReviewClient.complete
+
+    async def capture(self, cv, jd, *, messages, schema):
+        content = messages[1]['content']
+        for value in ('positioning: Backend builder', 'targetDirection: Target internships', 'Keep metrics verified',
+                      'No production claims', 'ukImmigrationStatus: British citizen', 'hkImmigrationStatus: Resident',
+                      'degreeType: BSc', 'gpa: 3.8', 'noticePeriod: Two weeks'):
+            assert value in content
+        assert 'General pitch' not in content and 'Old school' not in content
+        return await original(self, cv, jd, messages=messages, schema=schema)
+
+    monkeypatch.setattr(ReviewClient, 'complete', capture)
+    with store.transaction(write=True) as repo:
+        repo.set_profile_section('application_details', {'britishCitizen': 'Yes', 'school': 'Old school',
+                                 'hkImmigrationStatus': 'Resident', 'degreeType': 'BSc', 'gpa': '3.8',
+                                 'noticePeriod': 'Two weeks'})
+        repo.set_profile_section('master_notes', {'positioning': 'General pitch', 'targetDirection': 'Target internships',
+                                 'guardrails': 'Keep metrics verified'})
+        repo.set_profile_section('archetypes', {'swe': {'positioning': 'Backend builder', 'guardrails': 'No production claims'}})
+        add_role(repo)
+    assert (await run_l2(store, 'role', manual=True))['status'] == 'done'
+
+
 async def test_l2_guard_blocks_pii_left_after_redaction(store, monkeypatch):
     provider = AsyncMock()
     monkeypatch.setattr(ReviewClient, 'complete', provider)
     with store.transaction(write=True) as repo:
-        repo.set_profile_section('application_details', {'fullLegalName': 'Avery Morgan'})
-        # Compaction exposes a known name that wasn't a literal match during redaction.
-        repo.set_profile_section('master_notes', {'positioning': 'Avery\tMorgan is a student'})
+        repo.set_profile_section('application_details', {'ukAddressLine1': 'Privacy Avenue'})
+        # Compaction exposes an address that wasn't a literal match during redaction.
+        repo.set_profile_section('master_notes', {'positioning': 'Based on Privacy\tAvenue'})
         add_role(repo)
     job = await run_l2(store, 'role', manual=True)
     assert (job['status'], job['error_code'], job['breakdown_json']) == ('failed', 'pii_detected', None)

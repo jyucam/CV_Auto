@@ -6,7 +6,9 @@ from pathlib import Path
 from chatproxy_core.contract import ChatRequest
 from chatproxy_core.flatten import flatten, untrusted_data
 from cvauto.db.store import Row, canonical_json
+from cvauto.domain.models import Archetypes
 from cvauto.domain.profile import skill_name
+from cvauto.render.draft import archetype_tailoring
 
 from .tokenize import Redaction
 
@@ -28,7 +30,10 @@ SYSTEM = ('Be an adversarial hiring-bar and ATS critic. Assume a skeptical recru
           'from their original bullet and never guess their values. The data may be excerpted. Return only cv_review.v2 JSON.')
 
 
-def tailoring_context(redaction: Redaction, notes: dict, facts: list[Row]) -> dict:
+def tailoring_context(redaction: Redaction, notes: dict, facts: list[Row], *,
+                      archetypes: Archetypes | None = None, variant: str | None = None) -> dict:
+    if archetypes is not None:
+        notes = archetype_tailoring(archetypes, variant)
     tailoring = {key: redaction.redact_text(notes[key])
                  for key in ('positioning', 'targetDirection', 'tailoringAngles', 'guardrails') if notes.get(key)}
     skills = {comfort: [redaction.redact_text(skill_name(fact)) for fact in facts
@@ -104,7 +109,7 @@ def document_prompt(doc: dict, jd: str, tailoring: dict | None, *, schema: dict,
     return [message.model_dump() for message in request.messages], shown, shown_jd
 
 
-def add_entries(target: list[dict], entries: Iterable[dict], fits: Callable[[], bool]):
+def add_entries[T](target: list[T], entries: Iterable[T], fits: Callable[[], bool]):
     for entry in entries:
         target.append(entry)
         if not fits():

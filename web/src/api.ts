@@ -1,5 +1,6 @@
 import type {
-  Answer, AnswerInput, Application, ApplicationDetails, Archetypes, ATSAccount, AutofixResult, BulkResult, ByLink, ConfirmResult, Counts,
+  Answer, AnswerInput, Application, ApplicationDetails, ArchetypeAssistResult, ArchetypePromptInput, Archetypes,
+  ATSAccount, AutofixResult, BulkResult, ByLink, ConfirmResult, Counts,
   CLBlock, CLPatch, CLReview, CoverLetterDocument, CoverLetterVersion, CP1, CP1Preview, CP2, CVEdit, CVReview, CVVersion,
   DeadlineResult, FitRow, Health, ImportResult, JobSource, JsonObject, MasterNotes,
   MuseInput, NewRole, NewSource, Patch, PatchDecision, PII, ProfileFact, ProfileFactInput, ReportResult, ResumeAuthResult,
@@ -148,6 +149,7 @@ export function createApi(token: string, onUnauthorized: (error: ApiError) => vo
     track: (id: number, body: Tracking) => write<Application & { stage: Stage }>('PATCH', application(id) + '/tracking', body),
     archetypes: (signal?: AbortSignal) => read<Archetypes>('/profile/archetypes', signal),
     updateArchetypes: (body: Archetypes) => write<Archetypes>('PUT', '/profile/archetypes', body),
+    promptArchetype: (body: ArchetypePromptInput) => write<ArchetypeAssistResult>('POST', '/profile/archetypes/prompt', body),
     clBlocks: (signal?: AbortSignal) => read<CLBlock[]>('/profile/cl-blocks', signal),
     updateCLBlocks: (blocks: CLBlock[]) => write<CLBlock[]>('PUT', '/profile/cl-blocks', blocks),
     masterNotes: (signal?: AbortSignal) => read<MasterNotes>('/profile/master-notes', signal),

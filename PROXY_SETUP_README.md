@@ -24,7 +24,7 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e '.[test,browser]'
 ```
 
-Use the installed **Microsoft Edge** for Copilot and **Google Chrome** for Muse. Do **not** run `playwright install`. The launcher uses separate, headed profiles under `%LOCALAPPDATA%\CV_Auto\profiles\` (`copilot-personal` and `muse`), with Playwright's private pipe, not a TCP debugging port. Never point `--profile` at your everyday browser profile. To exercise the proxy contract with no account, use `.\scripts\start-proxies.ps1 -Copilot -Mock` or `.\scripts\start-proxies.ps1 -Muse -Mock`.
+Use installed **Microsoft Edge** (default) or **Google Chrome** for Copilot, and **Google Chrome** for Muse. Do **not** run `playwright install`. The launcher uses separate, headed profiles under `%LOCALAPPDATA%\CV_Auto\profiles\`, with Playwright's private pipe, not a TCP debugging port. Never point `-Profile` (CLI `--profile`) at your everyday browser profile or reuse a profile across bridges or channels. To exercise the proxy contract with no account, use `.\scripts\start-proxies.ps1 -Copilot -Mock` or `.\scripts\start-proxies.ps1 -Muse -Mock`.
 
 ## 3. Personal M365 Copilot CV review (`:8802`)
 
@@ -49,6 +49,18 @@ Use the installed **Microsoft Edge** for Copilot and **Google Chrome** for Muse.
    ```
 
    In CV_Auto **Settings & Import**, choose `copilot-web`, `http://127.0.0.1:8802/v1`, `copilot-consumer-web`. Run a strict-redaction review on a fictional CV first. CV_Auto reads the loopback bearer token on the server side. Keep the backend's default pacing; don't batch turns to work around upstream limits.
+
+### Use Chrome for Copilot
+
+With the Copilot selector pack in place, use the same channel for sign-in, probe, and serve:
+
+```powershell
+.\scripts\start-proxies.ps1 -Copilot -Channel chrome -Login
+.\scripts\start-proxies.ps1 -Copilot -Channel chrome -Probe
+.\scripts\start-proxies.ps1 -Copilot -Channel chrome
+```
+
+Chrome uses the isolated `copilot-personal-chrome` profile, not Edge's `copilot-personal` or Muse's `muse`. Sign in separately, repeat the personal-account, disabled-feature, and fictional-data checks above, and confirm the probe passes before serving. Alternatively, set `$env:CVAUTO_M365_CHANNEL = 'chrome'` in each Copilot terminal and omit `-Channel chrome`. If you specify a dedicated `-Profile`, pass that same path for all three commands.
 
 ## 4. Muse Side Chat for applications (inside CV_Auto)
 

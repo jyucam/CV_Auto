@@ -4,8 +4,9 @@ from starlette.concurrency import run_in_threadpool
 
 from cvauto.db.store import DomainError, Repository, Row, Store, now
 from cvauto.domain.models import CLBlock, CLParagraph, CoverLetterDocument, Stage
+from cvauto.domain.profile import load_application_details
 
-from .draft import keywords, profile_fields
+from .draft import _entry_text, keywords, profile_fields, resolve_archetypes
 from .render import RenderedCV, render_document, save_rendered
 
 TEMPLATE = Path(__file__).parent / 'templates' / 'cover_letter.typ'
@@ -56,10 +57,11 @@ def build_cover_letter(role: Row, facts: list[Row], blocks: list[dict], variant:
     body = select('body', 2)
     if not body:
         terms = keywords(' '.join(role[key] or '' for key in ('title', 'jd_text', 'job_summary')))
-        ranked = sorted((f for f in evidence.values() if f['kind'] != 'skill' and not (f['data_json'] or {}).get('review_answer')),
-                        key=lambda f: -len(terms & keywords(f['text'] + ' ' + ' '.join(f['tags'] or []))))
-        for f in ranked[:2]:
-            text = f['text'].rstrip()
+        entries = [(f, text) for f in evidence.values()
+                   if f['kind'] != 'skill' and not (f['data_json'] or {}).get('review_answer')
+                   if (text := _entry_text(f, f['data_json'] or {}, variant=variant).rstrip())]
+        ranked = sorted(entries, key=lambda entry: -len(terms & keywords(entry[1] + ' ' + ' '.join(entry[0]['tags'] or []))))
+        for f, text in ranked[:2]:
             body.append(fallback('body.' + f['id'], 'body', text if text.endswith(('.', '!', '?')) else text + '.', [f['id']]))
     closer = select('closer', 1) or [fallback('closer', 'closer',
         'Thank you for considering my application. I would welcome the opportunity to discuss how I could contribute.')]
@@ -81,11 +83,13 @@ async def draft_cover_letter(store: Store, role_id: str, *, variant: str | None 
         if use_llm:
             settings = repo.settings()
             notes = repo.profile_section('master_notes')
-            details = repo.profile_section('application_details')
+            details = load_application_details(repo)
+            archetypes = resolve_archetypes(repo.profile_section('archetypes'), legacy_notes=notes)
     if use_llm:
         from cvauto.review.prompt_edit import tailor_cover_letter
 
-        doc = await tailor_cover_letter(doc, role, facts, settings, notes, details, strict=strict)
+        doc = await tailor_cover_letter(doc, role, facts, settings, notes, details,
+                                        strict=strict, archetypes=archetypes, variant=variant)
     rendered = await run_in_threadpool(render_cover_letter, doc)
     with store.transaction(write=True) as repo:
         role = editable_role(repo, role_id)

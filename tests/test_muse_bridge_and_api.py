@@ -182,8 +182,16 @@ def test_demo_exercises_all_five_tabs_without_network(api):
     assert [r['id'] for r in demo_roles] == ['demo-london-quant', 'demo-hk-swe']
     assert all(r['cv']['ats_text_ok'] and r['cv_fit_score'] for r in demo_roles)
     assert json_ok(api.get('/api/roles/demo-london-quant'))['patches'][0]['grounding'] == 'grounded'
-    assert json_ok(api.get('/api/roles/demo-hk-swe'))['patches'][0]['grounding'] == 'needs_fact'
+    swe = json_ok(api.get('/api/roles/demo-hk-swe'))
+    assert swe['patches'][0]['grounding'] == 'needs_fact'
     assert json_ok(api.get('/api/roles/demo-ib-review'))['cv_upload_verified']
+    strategies = json_ok(api.get('/api/profile/archetypes'))
+    assert all(strategies[key]['positioning'] for key in ('general', 'quant', 'swe', 'ib'))
+    details = json_ok(api.get('/api/profile/application-details'))
+    assert (details['legalFirstName'], details['degreeType'], details['hkImmigrationStatus']) == (
+        'Alex', 'BSc', 'Hong Kong Permanent Resident (HKPR)')
+    assert any('Used SQL queries to generate activity reports' in bullet['text']
+               for section in swe['cv']['doc_json']['sections'] for bullet in section['bullets'])
 
 
 def test_local_origin_cors_and_spa_fallback(tmp_path, monkeypatch):

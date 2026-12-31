@@ -146,6 +146,15 @@ def test_verifier_grounded_unsubstantiated_and_bad_source(cv_doc):
     assert verify_patch(patch | {'target_bullet_id': 'missing'}, cv_doc, facts) == 'rejected'
 
 
+def test_verifier_uses_variant_bullet_text_but_not_metadata_keys(cv_doc):
+    fact = {'id': 'work.parser', 'text': 'Built a parser.',
+            'data_json': {'variant_bullets': {'python': ['Built a Rust parser.']}}}
+    patch = {'op': 'replace', 'target_bullet_id': 'work.parser', 'source_fact_ids': [fact['id']]}
+    assert verify_patch(patch | {'new_text': 'Built a Python parser.'}, cv_doc, [fact]) == 'needs_fact'
+    assert verify_patch(patch | {'new_text': 'Built a parser with Variant Bullets.'}, cv_doc, [fact]) == 'needs_fact'
+    assert verify_patch(patch | {'new_text': 'Built a Rust parser.'}, cv_doc, [fact]) == 'grounded'
+
+
 def test_answering_question_persists_fact_and_promotes_only_linked_patches(api, add_profile, monkeypatch):
     async def synthetic_provider(self, cv, jd, *, messages):
         assert 'alex.morgan@example.com' not in json.dumps(messages)

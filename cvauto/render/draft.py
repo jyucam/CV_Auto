@@ -3,7 +3,7 @@ from collections import defaultdict
 
 from cvauto.db.store import DomainError, Row
 from cvauto.domain.models import Archetype, Archetypes, CVDocument, Variant
-from cvauto.domain.profile import fact_fields, ordered_facts, skill_name
+from cvauto.domain.profile import bullet_lines, fact_fields, ordered_facts, skill_name
 
 SECTION_ORDER = ('Education', 'Experience', 'Projects', 'Additional Experience', 'Technical Skills', 'Awards')
 HEADINGS = {'education': 'Education', 'experience': 'Experience', 'bullet': 'Projects',
@@ -25,9 +25,20 @@ DEFAULT_ARCHETYPES = {
 }
 
 
-def resolve_archetypes(overrides: dict | None = None) -> Archetypes:
+TAILORING_FIELDS = {'positioning': 'positioning', 'target_direction': 'targetDirection',
+                    'tailoring_angles': 'tailoringAngles', 'guardrails': 'guardrails'}
+
+
+def resolve_archetypes(overrides: dict | None = None, *, legacy_notes: dict | None = None) -> Archetypes:
+    overrides = overrides or {}
     configs = DEFAULT_ARCHETYPES.copy()
-    for slug, value in (overrides or {}).items():
+    if legacy_notes:
+        general = overrides.get('general')
+        explicit = general if isinstance(general, dict) else general.model_fields_set if isinstance(general, Archetype) else ()
+        seed = {field: legacy_notes[key] for field, key in TAILORING_FIELDS.items()
+                if field not in explicit and legacy_notes.get(key)}
+        configs['general'] = configs['general'].model_copy(update=seed)
+    for slug, value in overrides.items():
         if isinstance(value, Archetype):
             value = value.model_dump(exclude_unset=True)
         elif not isinstance(value, dict):
@@ -39,6 +50,15 @@ def resolve_archetypes(overrides: dict | None = None) -> Archetypes:
             'section_limits': SECTION_LIMITS | value.get('section_limits', {}),
         })
     return configs
+
+
+def archetype_tailoring(archetypes: Archetypes, variant: str | None = 'general') -> dict[str, str]:
+    general = archetypes.get('general', DEFAULT_ARCHETYPES['general'])
+    selected = archetypes.get(variant or 'general', general)
+    context = {key: getattr(selected, field) or getattr(general, field)
+               for field, key in TAILORING_FIELDS.items() if field != 'guardrails'}
+    guardrails = (general.guardrails, selected.guardrails)
+    return context | {'guardrails': '\n'.join(dict.fromkeys(filter(None, guardrails)))}
 
 
 def keywords(value: str) -> set[str]:
@@ -56,7 +76,7 @@ def profile_fields(facts: list[Row], *, eligibility: bool = False) -> dict:
     return fields
 
 
-def _entry_text(fact: Row, data: dict) -> str:
+def _entry_text(fact: Row, data: dict, *, variant: Variant | None = None) -> str:
     kind = fact['kind']
     if kind == 'skill':
         name = skill_name(fact)
@@ -70,12 +90,17 @@ def _entry_text(fact: Row, data: dict) -> str:
     org = first_text(*org_keys.get(kind, ('org',)))
     dates = first_text('date', 'dates') if kind == 'award' else first_text('dates', 'date')
     heading = ' · '.join(filter(None, (title, org, dates, first_text('location'), first_text('grade'))))
-    bullets = data.get('bullets')
+    variants = data.get('variant_bullets')
+    tailored = bullet_lines(variants.get(variant)) if variant and isinstance(variants, dict) else []
+    bullets = tailored or data.get('bullets')
     if isinstance(bullets, list):
-        lines = [line.strip() for line in bullets if isinstance(line, str) and line.strip()]
+        lines = bullet_lines(bullets)
         bullets = ' '.join(line if line.endswith(('.', '!', '?')) else line + '.' for line in lines) if len(lines) > 1 else ''.join(lines)
-    body = (bullets.strip() if isinstance(bullets, str) else '') or first_text('description') or fact['text']
-    return f'{heading} — {body}' if heading and body not in (heading, title, org) else heading or body
+    body = (bullets.strip() if isinstance(bullets, str) else '') or first_text('description')
+    # An explicit empty default on a tailored block must not fall back to another variant's fact text.
+    if not body and not (variants and data.get('bullets') == []):
+        body = fact['text']
+    return f'{heading} — {body}' if heading and body and body not in (heading, title, org) else heading or body
 
 
 def build_draft(facts: list[Row], role: Row, variant: Variant = 'general', *,
@@ -90,7 +115,7 @@ def build_draft(facts: list[Row], role: Row, variant: Variant = 'general', *,
 
     def score(fact: Row):
         tags = keywords(' '.join(fact['tags'] or []))
-        words = keywords(_entry_text(fact, fact['data_json'] or {}))
+        words = keywords(_entry_text(fact, fact['data_json'] or {}, variant=variant))
         return (pinned.get(fact['id'], len(pinned)),
                 -(3 * len(terms & tags) + len(terms & words) + 2 * len(variant_terms & (tags | words))), fact['id'])
 
@@ -103,7 +128,8 @@ def build_draft(facts: list[Row], role: Row, variant: Variant = 'general', *,
     for fact in sorted(filter(included, facts), key=score):
         data = fact['data_json'] or {}
         section = data.get('section', HEADINGS[fact['kind']])
-        sections[section].append({'id': fact['id'], 'text': _entry_text(fact, data), 'fact_ids': [fact['id']]})
+        if text := _entry_text(fact, data, variant=variant):
+            sections[section].append({'id': fact['id'], 'text': text, 'fact_ids': [fact['id']]})
     fields = profile_fields(facts)
     headings = (*SECTION_ORDER, *sorted(sections.keys() - set(SECTION_ORDER)))
     return CVDocument(contact={key: str(value) for key, value in fields.items() if value is not None and value != ''},
